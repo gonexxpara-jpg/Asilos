@@ -249,7 +249,7 @@ const Sidebar = ({ activeTab, setActiveTab, sidebarOpen, setSidebarOpen, botActi
   );
 };
 
-const Header = ({ user, settings, setSidebarOpen }) => (
+const Header = ({ user, settings, setSidebarOpen, onLogout }) => (
   <header className="bg-slate-900 border-b border-slate-700 px-4 py-3">
     <div className="flex items-center justify-between">
       <div className="flex items-center gap-4">
@@ -275,9 +275,10 @@ const Header = ({ user, settings, setSidebarOpen }) => (
       </div>
       <div className="flex items-center gap-4">
         {user && (
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 bg-gradient-to-r from-blue-500 to-purple-500 rounded-full flex items-center justify-center">
-              <span className="text-white text-sm font-medium">
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 bg-gradient-to-r from-blue-500 to-purple-500 rounded-full flex items-center justify-center">
+                <span className="text-white text-sm font-medium">
                 {user.username?.[0]?.toUpperCase() || "U"}
               </span>
             </div>
