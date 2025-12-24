@@ -51,6 +51,9 @@ import {
   ArrowRight,
   LayoutDashboard,
   Edit3,
+  Crown,
+  Trophy,
+  Medal,
 } from "lucide-react";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
