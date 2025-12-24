@@ -430,8 +430,11 @@ def trailing_stop(price: float, sl: float, trail: float) -> float:
     return sl
 
 def kill_zone(hour: int) -> bool:
-    """Check if current hour is in kill zone"""
-    return hour in range(7, 10) or hour in range(13, 16)
+    """Check if current hour is in kill zone - Extended for testing"""
+    # London session: 7-10 AM UTC
+    # NY session: 13-16 PM UTC
+    # Extended hours for testing: 10-13 UTC
+    return hour in range(7, 17)  # Extended to cover most active hours
 
 # ============ MARKET DATA FUNCTIONS ============
 
