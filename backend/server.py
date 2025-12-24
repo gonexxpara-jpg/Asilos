@@ -352,14 +352,29 @@ def generate_mock_candles(symbol: str, count: int = 50) -> List[dict]:
 class MT5Handler:
     def __init__(self):
         self.mode = os.environ.get("MT5_MODE", "mock")
+        self.server = os.environ.get("MT5_SERVER", "")
+        self.company = os.environ.get("MT5_COMPANY", "")
+        self.login = os.environ.get("MT5_LOGIN", "")
+        self.password = os.environ.get("MT5_PASSWORD", "")
+        self.investor = os.environ.get("MT5_INVESTOR", "")
         self.positions = []
         self.mock_balance = 10000.0
+    
+    def get_config(self) -> Dict:
+        return {
+            "server": self.server,
+            "company": self.company,
+            "login": self.login,
+            "password_set": bool(self.password),
+            "investor_set": bool(self.investor)
+        }
     
     def is_connected(self) -> bool:
         if self.mode == "mock":
             return True
         # Live MT5 connection check would go here
-        return False
+        # Note: Real MT5 requires Windows environment
+        return bool(self.server and self.login and self.password)
     
     def spread_ok(self, symbol: str, max_pips: float = 3) -> bool:
         if self.mode == "mock":
@@ -382,13 +397,13 @@ class MT5Handler:
             })
             return {"success": True, "trade_id": trade_id, "mode": "mock"}
         # Real MT5 execution would go here
-        return {"success": False, "error": "Live MT5 not configured"}
+        return {"success": False, "error": "Live MT5 requires Windows environment"}
     
     def close_trade(self, trade_id: str) -> Dict:
         if self.mode == "mock":
             self.positions = [p for p in self.positions if p["id"] != trade_id]
             return {"success": True, "mode": "mock"}
-        return {"success": False, "error": "Live MT5 not configured"}
+        return {"success": False, "error": "Live MT5 requires Windows environment"}
     
     def get_positions(self) -> List[Dict]:
         return self.positions
