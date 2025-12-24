@@ -2350,6 +2350,8 @@ function App() {
         return <AdminWithdrawalsPage store={store} />;
       case "admin-payments":
         return <AdminPaymentsPage store={store} />;
+      case "admin-landing":
+        return <AdminLandingPage store={store} />;
       case "admin-settings":
         return <AdminSettingsPage store={store} />;
       default:
