@@ -489,7 +489,7 @@ const AnalysisPanel = ({ analysis }) => {
               <div>
                 <span className="text-slate-400">Direction: </span>
                 <span
-                  className={signal.direction === "BUY" ? "text-green-400" : "text-red-400"}
+                  className={analysis.signal === "BUY" ? "text-green-400" : "text-red-400"}
                 >
                   {analysis.signal}
                 </span>
