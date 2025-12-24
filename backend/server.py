@@ -533,7 +533,7 @@ async def fetch_alpha_vantage(symbol: str, interval: str = "60min") -> List[dict
         return []
 
 def generate_mock_candles(symbol: str, count: int = 50) -> List[dict]:
-    """Generate mock candle data for demo"""
+    """Generate mock candle data for demo with occasional strong signals"""
     import random
     base_prices = {
         "EURUSD": 1.0850,
@@ -549,12 +549,48 @@ def generate_mock_candles(symbol: str, count: int = 50) -> List[dict]:
     candles = []
     current_time = datetime.now(timezone.utc) - timedelta(hours=count)
     
+    # Determine trend direction (60% chance of having a strong trend)
+    trend = random.choice(["up", "down", "neutral", "up", "down"])
+    trend_strength = random.uniform(0.001, 0.003)
+    
     for i in range(count):
         volatility = base * 0.002
+        
+        # Apply trend
+        if trend == "up":
+            base += base * trend_strength
+        elif trend == "down":
+            base -= base * trend_strength
+        
         open_price = base + random.uniform(-volatility, volatility)
-        close_price = open_price + random.uniform(-volatility * 2, volatility * 2)
+        
+        # Create occasional displacement candles (CRT)
+        is_displacement = i > count - 5 and random.random() < 0.4
+        if is_displacement:
+            # Large candle in trend direction
+            if trend == "up":
+                close_price = open_price + volatility * 3
+            elif trend == "down":
+                close_price = open_price - volatility * 3
+            else:
+                close_price = open_price + random.uniform(-volatility * 2, volatility * 2)
+        else:
+            close_price = open_price + random.uniform(-volatility * 2, volatility * 2)
+        
         high_price = max(open_price, close_price) + random.uniform(0, volatility)
         low_price = min(open_price, close_price) - random.uniform(0, volatility)
+        
+        # Create liquidity sweeps in last few candles
+        is_sweep = i > count - 3 and random.random() < 0.5
+        if is_sweep:
+            if trend == "up":
+                # Sweep lows then close higher
+                low_price = low_price - volatility * 2
+                close_price = max(close_price, open_price + volatility)
+            elif trend == "down":
+                # Sweep highs then close lower
+                high_price = high_price + volatility * 2
+                close_price = min(close_price, open_price - volatility)
         
         candles.append({
             "timestamp": (current_time + timedelta(hours=i)).isoformat(),
