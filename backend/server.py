@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter, HTTPException, Query
+from fastapi import FastAPI, APIRouter, HTTPException, Query, BackgroundTasks
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -11,6 +11,7 @@ import uuid
 from datetime import datetime, timezone, timedelta
 import httpx
 import json
+import asyncio
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -21,7 +22,7 @@ client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
 # Create the main app
-app = FastAPI(title="Smart Trading Platform API")
+app = FastAPI(title="Dealpha Trading Platform API")
 
 # Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
@@ -32,6 +33,39 @@ logging.basicConfig(
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
 )
 logger = logging.getLogger(__name__)
+
+# ============ AUTO-TRADING BOT STATE ============
+class TradingBot:
+    def __init__(self):
+        self.active = False
+        self.user_id = None
+        self.symbols = ["EURUSD", "GBPUSD", "USDJPY", "XAUUSD"]
+        self.scan_interval = 60  # seconds
+        self.ai_threshold = 70
+        self.max_positions = 5
+        self.risk_percent = 1.0
+        self.data_source = "mock"
+        self.last_scan = None
+        self.scan_results = []
+        self.trades_opened = 0
+        self.running_task = None
+    
+    def get_status(self) -> Dict:
+        return {
+            "active": self.active,
+            "user_id": self.user_id,
+            "symbols": self.symbols,
+            "scan_interval": self.scan_interval,
+            "ai_threshold": self.ai_threshold,
+            "max_positions": self.max_positions,
+            "risk_percent": self.risk_percent,
+            "data_source": self.data_source,
+            "last_scan": self.last_scan.isoformat() if self.last_scan else None,
+            "trades_opened": self.trades_opened,
+            "scan_results": self.scan_results[-10:]  # Last 10 results
+        }
+
+trading_bot = TradingBot()
 
 # ============ PYDANTIC MODELS ============
 
