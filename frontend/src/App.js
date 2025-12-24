@@ -884,39 +884,112 @@ const DashboardPage = ({ store, refreshData }) => {
         </div>
       </div>
 
+      {/* Beautiful Gradient Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          title="Total Users"
-          value={dashboardStats?.total_users || 0}
-          icon={Users}
-          color="blue"
+        <GradientStatCard
+          title="Total Balance"
+          value={`$${totalBalance.toFixed(2)}`}
+          icon={Wallet}
+          gradient="bg-gradient-to-br from-blue-600 to-blue-800"
+          subtitle="Available funds"
         />
-        <StatCard
-          title="Total Trades"
-          value={dashboardStats?.total_trades || 0}
-          icon={Activity}
-          color="green"
+        <GradientStatCard
+          title="Profit/Loss"
+          value={`$${(user?.profit || 0).toFixed(2)}`}
+          icon={TrendingUp}
+          gradient="bg-gradient-to-br from-emerald-500 to-emerald-700"
+          trend={parseFloat(profitPercent)}
+          subtitle="Trading profit"
         />
-        <StatCard
-          title="Open Positions"
+        <GradientStatCard
+          title="Rewards"
+          value={`$${(user?.reward || 0).toFixed(2)}`}
+          icon={Gift}
+          gradient="bg-gradient-to-br from-purple-500 to-purple-700"
+          subtitle="From referrals"
+        />
+        <GradientStatCard
+          title="Open Trades"
           value={dashboardStats?.open_trades || 0}
           icon={Target}
-          color="yellow"
-        />
-        <StatCard
-          title="Signals Generated"
-          value={dashboardStats?.total_signals || 0}
-          icon={Zap}
-          color="purple"
+          gradient="bg-gradient-to-br from-orange-500 to-orange-700"
+          subtitle="Active positions"
         />
       </div>
 
-      <div className="grid lg:grid-cols-3 gap-6">
+      {/* Performance Indicators */}
+      <div className="grid lg:grid-cols-4 gap-6">
+        <div className="bg-slate-800 rounded-2xl p-6 border border-slate-700">
+          <h3 className="text-white font-medium mb-4 flex items-center gap-2">
+            <PieChart className="w-5 h-5 text-blue-400" />
+            Performance
+          </h3>
+          <div className="flex justify-around">
+            <CircularProgress 
+              value={analysis?.ai_score || 0} 
+              max={100} 
+              label="AI Score" 
+              color="#3b82f6" 
+            />
+            <CircularProgress 
+              value={dashboardStats?.profitable_trades ? Math.round(dashboardStats.profitable_trades / Math.max(dashboardStats.total_trades, 1) * 100) : 0} 
+              max={100} 
+              label="Win Rate" 
+              color="#22c55e" 
+            />
+          </div>
+        </div>
+
         <div className="lg:col-span-2">
           <CandleChart candles={candles} analysis={analysis} />
         </div>
+        
         <div>
           <AnalysisPanel analysis={analysis} />
+        </div>
+      </div>
+
+      {/* Quick Stats Grid */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="bg-slate-800/50 rounded-xl p-4 border border-slate-700 flex items-center gap-3">
+          <div className="p-3 rounded-xl bg-blue-500/20">
+            <Users className="w-5 h-5 text-blue-400" />
+          </div>
+          <div>
+            <p className="text-slate-400 text-xs">Total Users</p>
+            <p className="text-white font-bold">{dashboardStats?.total_users || 0}</p>
+          </div>
+        </div>
+        <div className="bg-slate-800/50 rounded-xl p-4 border border-slate-700 flex items-center gap-3">
+          <div className="p-3 rounded-xl bg-green-500/20">
+            <Activity className="w-5 h-5 text-green-400" />
+          </div>
+          <div>
+            <p className="text-slate-400 text-xs">Total Trades</p>
+            <p className="text-white font-bold">{dashboardStats?.total_trades || 0}</p>
+          </div>
+        </div>
+        <div className="bg-slate-800/50 rounded-xl p-4 border border-slate-700 flex items-center gap-3">
+          <div className="p-3 rounded-xl bg-purple-500/20">
+            <Zap className="w-5 h-5 text-purple-400" />
+          </div>
+          <div>
+            <p className="text-slate-400 text-xs">Signals</p>
+            <p className="text-white font-bold">{dashboardStats?.total_signals || 0}</p>
+          </div>
+        </div>
+        <div className="bg-slate-800/50 rounded-xl p-4 border border-slate-700 flex items-center gap-3">
+          <div className="p-3 rounded-xl bg-yellow-500/20">
+            <Award className="w-5 h-5 text-yellow-400" />
+          </div>
+          <div>
+            <p className="text-slate-400 text-xs">Win Rate</p>
+            <p className="text-white font-bold">
+              {dashboardStats?.profitable_trades && dashboardStats?.total_trades 
+                ? `${Math.round(dashboardStats.profitable_trades / dashboardStats.total_trades * 100)}%`
+                : "N/A"}
+            </p>
+          </div>
         </div>
       </div>
     </div>
