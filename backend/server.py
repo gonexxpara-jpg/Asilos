@@ -2069,6 +2069,294 @@ async def get_dashboard_stats():
         "bot_active": trading_bot.active
     }
 
+# ============ RANKING SYSTEM FUNCTIONS ============
+
+async def get_ranking_settings() -> dict:
+    """Get ranking settings from database or return defaults"""
+    settings = await db.ranking_settings.find_one({"id": "ranking_settings"}, {"_id": 0})
+    if not settings:
+        # Return defaults
+        default_settings = RankingSettings()
+        settings = default_settings.model_dump()
+        settings["updated_at"] = settings["updated_at"].isoformat()
+    return settings
+
+async def count_downline_subscriptions(user_id: str) -> dict:
+    """
+    Count total subscriptions bought by user's downline (referral network).
+    Returns count of active licenses in the downline.
+    """
+    user = await db.users.find_one({"id": user_id}, {"_id": 0})
+    if not user:
+        return {"total_downlines": 0, "downline_subscriptions": 0}
+    
+    referral_code = user.get("referral_code")
+    if not referral_code:
+        return {"total_downlines": 0, "downline_subscriptions": 0}
+    
+    # Find all users who were referred by this user (direct + indirect)
+    all_downlines = []
+    to_check = [referral_code]
+    checked_codes = set()
+    
+    while to_check:
+        current_code = to_check.pop(0)
+        if current_code in checked_codes:
+            continue
+        checked_codes.add(current_code)
+        
+        # Find users referred by this code
+        referred_users = await db.users.find(
+            {"referred_by": current_code},
+            {"_id": 0, "id": 1, "referral_code": 1}
+        ).to_list(1000)
+        
+        for ref_user in referred_users:
+            all_downlines.append(ref_user["id"])
+            if ref_user.get("referral_code"):
+                to_check.append(ref_user["referral_code"])
+    
+    total_downlines = len(all_downlines)
+    
+    # Count active licenses (subscriptions) from downlines
+    if all_downlines:
+        downline_subscriptions = await db.licenses.count_documents({
+            "user_id": {"$in": all_downlines},
+            "active": True
+        })
+    else:
+        downline_subscriptions = 0
+    
+    return {
+        "total_downlines": total_downlines,
+        "downline_subscriptions": downline_subscriptions
+    }
+
+def calculate_tier(subscriptions: int, settings: dict) -> dict:
+    """Calculate user tier based on downline subscriptions"""
+    tier = "none"
+    next_tier = "bronze"
+    subscriptions_to_next = settings.get("bronze_min", 1) - subscriptions
+    reward = 0.0
+    
+    if subscriptions >= settings.get("diamond_min", 51):
+        tier = "diamond"
+        next_tier = None
+        subscriptions_to_next = 0
+        reward = settings.get("diamond_reward", 200.0)
+    elif subscriptions >= settings.get("platinum_min", 31):
+        tier = "platinum"
+        next_tier = "diamond"
+        subscriptions_to_next = settings.get("diamond_min", 51) - subscriptions
+        reward = settings.get("platinum_reward", 100.0)
+    elif subscriptions >= settings.get("gold_min", 16):
+        tier = "gold"
+        next_tier = "platinum"
+        subscriptions_to_next = settings.get("platinum_min", 31) - subscriptions
+        reward = settings.get("gold_reward", 50.0)
+    elif subscriptions >= settings.get("silver_min", 6):
+        tier = "silver"
+        next_tier = "gold"
+        subscriptions_to_next = settings.get("gold_min", 16) - subscriptions
+        reward = settings.get("silver_reward", 25.0)
+    elif subscriptions >= settings.get("bronze_min", 1):
+        tier = "bronze"
+        next_tier = "silver"
+        subscriptions_to_next = settings.get("silver_min", 6) - subscriptions
+        reward = settings.get("bronze_reward", 10.0)
+    
+    return {
+        "tier": tier,
+        "next_tier": next_tier,
+        "subscriptions_to_next": max(0, subscriptions_to_next),
+        "reward": reward
+    }
+
+# ============ RANKING API ENDPOINTS ============
+
+@api_router.get("/ranking/{user_id}")
+async def get_user_ranking(user_id: str):
+    """Get user's current ranking and stats"""
+    user = await db.users.find_one({"id": user_id}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    settings = await get_ranking_settings()
+    if not settings.get("enabled", True):
+        return {"enabled": False, "message": "Ranking system is currently disabled"}
+    
+    downline_stats = await count_downline_subscriptions(user_id)
+    tier_info = calculate_tier(downline_stats["downline_subscriptions"], settings)
+    
+    # Check if user has claimed reward for current tier
+    user_ranking = await db.user_rankings.find_one({"user_id": user_id}, {"_id": 0})
+    claimed_tiers = user_ranking.get("claimed_tiers", []) if user_ranking else []
+    
+    return {
+        "user_id": user_id,
+        "username": user.get("username"),
+        "tier": tier_info["tier"],
+        "next_tier": tier_info["next_tier"],
+        "subscriptions_to_next": tier_info["subscriptions_to_next"],
+        "downline_subscriptions": downline_stats["downline_subscriptions"],
+        "total_downlines": downline_stats["total_downlines"],
+        "tier_reward": tier_info["reward"],
+        "reward_claimed": tier_info["tier"] in claimed_tiers,
+        "claimed_tiers": claimed_tiers,
+        "settings": {
+            "bronze": {"min": settings.get("bronze_min"), "max": settings.get("bronze_max"), "reward": settings.get("bronze_reward")},
+            "silver": {"min": settings.get("silver_min"), "max": settings.get("silver_max"), "reward": settings.get("silver_reward")},
+            "gold": {"min": settings.get("gold_min"), "max": settings.get("gold_max"), "reward": settings.get("gold_reward")},
+            "platinum": {"min": settings.get("platinum_min"), "max": settings.get("platinum_max"), "reward": settings.get("platinum_reward")},
+            "diamond": {"min": settings.get("diamond_min"), "max": None, "reward": settings.get("diamond_reward")},
+        }
+    }
+
+@api_router.post("/ranking/{user_id}/claim-reward")
+async def claim_tier_reward(user_id: str):
+    """Claim reward for current tier"""
+    user = await db.users.find_one({"id": user_id}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    settings = await get_ranking_settings()
+    if not settings.get("enabled", True):
+        raise HTTPException(status_code=400, detail="Ranking system is disabled")
+    
+    downline_stats = await count_downline_subscriptions(user_id)
+    tier_info = calculate_tier(downline_stats["downline_subscriptions"], settings)
+    
+    if tier_info["tier"] == "none":
+        raise HTTPException(status_code=400, detail="You haven't reached any tier yet")
+    
+    # Check if already claimed
+    user_ranking = await db.user_rankings.find_one({"user_id": user_id})
+    claimed_tiers = user_ranking.get("claimed_tiers", []) if user_ranking else []
+    
+    if tier_info["tier"] in claimed_tiers:
+        raise HTTPException(status_code=400, detail=f"You have already claimed the {tier_info['tier']} tier reward")
+    
+    # Add reward to user's balance
+    await db.users.update_one(
+        {"id": user_id},
+        {"$inc": {"reward": tier_info["reward"]}}
+    )
+    
+    # Record claimed tier
+    await db.user_rankings.update_one(
+        {"user_id": user_id},
+        {
+            "$set": {"user_id": user_id, "last_claimed": datetime.now(timezone.utc).isoformat()},
+            "$push": {"claimed_tiers": tier_info["tier"]}
+        },
+        upsert=True
+    )
+    
+    return {
+        "success": True,
+        "tier": tier_info["tier"],
+        "reward_amount": tier_info["reward"],
+        "message": f"Congratulations! You claimed ${tier_info['reward']} for reaching {tier_info['tier'].upper()} tier!"
+    }
+
+@api_router.get("/ranking/leaderboard/top")
+async def get_ranking_leaderboard(limit: int = 20):
+    """Get top ranked users by downline subscriptions"""
+    settings = await get_ranking_settings()
+    if not settings.get("enabled", True):
+        return {"enabled": False, "leaderboard": []}
+    
+    # Get all users with referral codes
+    users = await db.users.find(
+        {"referral_code": {"$exists": True}},
+        {"_id": 0, "id": 1, "username": 1, "referral_code": 1}
+    ).to_list(1000)
+    
+    leaderboard = []
+    for user in users:
+        downline_stats = await count_downline_subscriptions(user["id"])
+        tier_info = calculate_tier(downline_stats["downline_subscriptions"], settings)
+        
+        if downline_stats["downline_subscriptions"] > 0 or downline_stats["total_downlines"] > 0:
+            leaderboard.append({
+                "user_id": user["id"],
+                "username": user.get("username", "Unknown"),
+                "tier": tier_info["tier"],
+                "downline_subscriptions": downline_stats["downline_subscriptions"],
+                "total_downlines": downline_stats["total_downlines"]
+            })
+    
+    # Sort by downline subscriptions (descending)
+    leaderboard.sort(key=lambda x: x["downline_subscriptions"], reverse=True)
+    
+    # Add rank numbers
+    for i, entry in enumerate(leaderboard[:limit]):
+        entry["rank"] = i + 1
+    
+    return {
+        "enabled": True,
+        "leaderboard": leaderboard[:limit],
+        "total_participants": len(leaderboard)
+    }
+
+# ============ ADMIN RANKING SETTINGS ENDPOINTS ============
+
+@api_router.get("/admin/ranking-settings")
+async def admin_get_ranking_settings(admin: dict = Depends(require_admin)):
+    """Get ranking settings (admin only)"""
+    return await get_ranking_settings()
+
+@api_router.put("/admin/ranking-settings")
+async def admin_update_ranking_settings(
+    bronze_min: Optional[int] = None,
+    bronze_max: Optional[int] = None,
+    silver_min: Optional[int] = None,
+    silver_max: Optional[int] = None,
+    gold_min: Optional[int] = None,
+    gold_max: Optional[int] = None,
+    platinum_min: Optional[int] = None,
+    platinum_max: Optional[int] = None,
+    diamond_min: Optional[int] = None,
+    bronze_reward: Optional[float] = None,
+    silver_reward: Optional[float] = None,
+    gold_reward: Optional[float] = None,
+    platinum_reward: Optional[float] = None,
+    diamond_reward: Optional[float] = None,
+    enabled: Optional[bool] = None,
+    auto_distribute_rewards: Optional[bool] = None,
+    admin: dict = Depends(require_admin)
+):
+    """Update ranking settings (admin only)"""
+    current = await get_ranking_settings()
+    
+    updates = {"updated_at": datetime.now(timezone.utc).isoformat()}
+    
+    # Update only provided values
+    if bronze_min is not None: updates["bronze_min"] = bronze_min
+    if bronze_max is not None: updates["bronze_max"] = bronze_max
+    if silver_min is not None: updates["silver_min"] = silver_min
+    if silver_max is not None: updates["silver_max"] = silver_max
+    if gold_min is not None: updates["gold_min"] = gold_min
+    if gold_max is not None: updates["gold_max"] = gold_max
+    if platinum_min is not None: updates["platinum_min"] = platinum_min
+    if platinum_max is not None: updates["platinum_max"] = platinum_max
+    if diamond_min is not None: updates["diamond_min"] = diamond_min
+    if bronze_reward is not None: updates["bronze_reward"] = bronze_reward
+    if silver_reward is not None: updates["silver_reward"] = silver_reward
+    if gold_reward is not None: updates["gold_reward"] = gold_reward
+    if platinum_reward is not None: updates["platinum_reward"] = platinum_reward
+    if diamond_reward is not None: updates["diamond_reward"] = diamond_reward
+    if enabled is not None: updates["enabled"] = enabled
+    if auto_distribute_rewards is not None: updates["auto_distribute_rewards"] = auto_distribute_rewards
+    
+    await db.ranking_settings.update_one(
+        {"id": "ranking_settings"},
+        {"$set": {**current, **updates}},
+        upsert=True
+    )
+    
+    return {"success": True, "updated": updates}
+
 # ============ AUTO-TRADING BOT ENDPOINTS ============
 
 async def scan_symbol_for_signal(symbol: str, source: str = "mock") -> Optional[Dict]:
