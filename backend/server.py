@@ -48,12 +48,15 @@ class MarketAnalysis(BaseModel):
     liquidity: Optional[str]
     order_block: Optional[Dict]
     fvg: Optional[Dict]
+    crt: Optional[Dict]  # CRT Displacement
+    tbs: bool = False    # Time-Based Structure
     ai_score: int
     signal: Optional[str]
     entry: Optional[float]
     stop_loss: Optional[float]
     take_profit: Optional[float]
     risk_reward: Optional[float]
+    confirmation: Optional[str]  # Confirmation type
 
 class TradeSignal(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
@@ -65,8 +68,11 @@ class TradeSignal(BaseModel):
     ai_score: int
     structure: str
     liquidity: Optional[str]
+    crt: Optional[Dict]
+    tbs: bool = False
     risk_reward: float
     lot_size: float
+    confirmation: str = "SMC"
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     status: str = "pending"
 
