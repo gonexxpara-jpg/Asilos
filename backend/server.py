@@ -228,6 +228,48 @@ class PlatformSettings(BaseModel):
     default_mt5_server: str = ""
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
+class LandingPageContent(BaseModel):
+    id: str = "landing_page"
+    # Hero Section
+    hero_title: str = "Trade Smarter with AI-Powered SMC Analysis"
+    hero_subtitle: str = "Dealpha uses advanced Smart Money Concepts to identify institutional trading patterns and generate high-probability signals automatically."
+    hero_cta: str = "Start Trading Now"
+    # Stats Section
+    stat_1_value: str = "95%"
+    stat_1_label: str = "AI Accuracy"
+    stat_2_value: str = "$2.5M+"
+    stat_2_label: str = "Trading Volume"
+    stat_3_value: str = "10,000+"
+    stat_3_label: str = "Active Traders"
+    stat_4_value: str = "24/7"
+    stat_4_label: str = "Auto Trading"
+    # Features
+    feature_1_title: str = "Smart Money Concepts"
+    feature_1_desc: str = "Detect BOS, CHoCH, Order Blocks, FVG, and Liquidity Sweeps automatically"
+    feature_2_title: str = "CRT Displacement"
+    feature_2_desc: str = "Identify institutional displacement candles for high-probability entries"
+    feature_3_title: str = "Auto Trading Bot"
+    feature_3_desc: str = "Let AI scan markets and execute trades when conditions are met"
+    feature_4_title: str = "Copy Trading"
+    feature_4_desc: str = "Follow master traders and automatically copy their winning trades"
+    feature_5_title: str = "10-Level Referrals"
+    feature_5_desc: str = "Earn up to 10% commission from your network's trading profits"
+    feature_6_title: str = "Secure & Fast"
+    feature_6_desc: str = "Bank-grade security with instant crypto deposits and withdrawals"
+    # Testimonials
+    testimonial_1_text: str = "Dealpha's AI signals have transformed my trading. 3x my account in 2 months!"
+    testimonial_1_author: str = "Michael T."
+    testimonial_1_role: str = "Forex Trader"
+    testimonial_2_text: str = "The auto-bot feature is incredible. I make money while I sleep."
+    testimonial_2_author: str = "Sarah K."
+    testimonial_2_role: str = "Crypto Investor"
+    testimonial_3_text: str = "Best SMC analysis tool I've ever used. The CRT detection is spot on."
+    testimonial_3_author: str = "David R."
+    testimonial_3_role: str = "Professional Trader"
+    # Footer
+    footer_text: str = "© 2024 Dealpha. All rights reserved."
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
 class License(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     key: str = Field(default_factory=lambda: str(uuid.uuid4()))
