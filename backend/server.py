@@ -2332,22 +2332,38 @@ async def admin_update_ranking_settings(
     updates = {"updated_at": datetime.now(timezone.utc).isoformat()}
     
     # Update only provided values
-    if bronze_min is not None: updates["bronze_min"] = bronze_min
-    if bronze_max is not None: updates["bronze_max"] = bronze_max
-    if silver_min is not None: updates["silver_min"] = silver_min
-    if silver_max is not None: updates["silver_max"] = silver_max
-    if gold_min is not None: updates["gold_min"] = gold_min
-    if gold_max is not None: updates["gold_max"] = gold_max
-    if platinum_min is not None: updates["platinum_min"] = platinum_min
-    if platinum_max is not None: updates["platinum_max"] = platinum_max
-    if diamond_min is not None: updates["diamond_min"] = diamond_min
-    if bronze_reward is not None: updates["bronze_reward"] = bronze_reward
-    if silver_reward is not None: updates["silver_reward"] = silver_reward
-    if gold_reward is not None: updates["gold_reward"] = gold_reward
-    if platinum_reward is not None: updates["platinum_reward"] = platinum_reward
-    if diamond_reward is not None: updates["diamond_reward"] = diamond_reward
-    if enabled is not None: updates["enabled"] = enabled
-    if auto_distribute_rewards is not None: updates["auto_distribute_rewards"] = auto_distribute_rewards
+    if bronze_min is not None:
+        updates["bronze_min"] = bronze_min
+    if bronze_max is not None:
+        updates["bronze_max"] = bronze_max
+    if silver_min is not None:
+        updates["silver_min"] = silver_min
+    if silver_max is not None:
+        updates["silver_max"] = silver_max
+    if gold_min is not None:
+        updates["gold_min"] = gold_min
+    if gold_max is not None:
+        updates["gold_max"] = gold_max
+    if platinum_min is not None:
+        updates["platinum_min"] = platinum_min
+    if platinum_max is not None:
+        updates["platinum_max"] = platinum_max
+    if diamond_min is not None:
+        updates["diamond_min"] = diamond_min
+    if bronze_reward is not None:
+        updates["bronze_reward"] = bronze_reward
+    if silver_reward is not None:
+        updates["silver_reward"] = silver_reward
+    if gold_reward is not None:
+        updates["gold_reward"] = gold_reward
+    if platinum_reward is not None:
+        updates["platinum_reward"] = platinum_reward
+    if diamond_reward is not None:
+        updates["diamond_reward"] = diamond_reward
+    if enabled is not None:
+        updates["enabled"] = enabled
+    if auto_distribute_rewards is not None:
+        updates["auto_distribute_rewards"] = auto_distribute_rewards
     
     await db.ranking_settings.update_one(
         {"id": "ranking_settings"},
