@@ -2035,6 +2035,8 @@ function App() {
     switch (activeTab) {
       case "dashboard":
         return <DashboardPage store={store} refreshData={refreshData} />;
+      case "bot":
+        return <BotPage store={store} />;
       case "signals":
         return <SignalsPage store={store} refreshData={refreshData} />;
       case "trades":
@@ -2054,6 +2056,21 @@ function App() {
     }
   };
 
+  // Track bot status
+  const [botActive, setBotActive] = useState(false);
+  
+  useEffect(() => {
+    const checkBotStatus = async () => {
+      try {
+        const res = await api.getBotStatus();
+        setBotActive(res.data.active);
+      } catch (e) {}
+    };
+    checkBotStatus();
+    const botInterval = setInterval(checkBotStatus, 5000);
+    return () => clearInterval(botInterval);
+  }, []);
+
   return (
     <div className="min-h-screen bg-slate-950 flex">
       <Sidebar
@@ -2061,6 +2078,7 @@ function App() {
         setActiveTab={setActiveTab}
         sidebarOpen={sidebarOpen}
         setSidebarOpen={setSidebarOpen}
+        botActive={botActive}
       />
       <div className="flex-1 flex flex-col min-w-0">
         <Header
