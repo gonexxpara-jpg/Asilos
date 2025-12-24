@@ -158,6 +158,11 @@ const api = {
   adminGetPayments: (status) => axios.get(`${API}/admin/payments${status ? `?status=${status}` : ""}`),
   adminConfirmPayment: (id) => axios.post(`${API}/admin/payments/${id}/confirm`),
   adminGetStats: () => axios.get(`${API}/admin/stats`),
+  // Landing Page
+  getLandingPage: () => axios.get(`${API}/landing-page`),
+  adminGetLandingPage: () => axios.get(`${API}/admin/landing-page`),
+  adminUpdateLandingPage: (params) => axios.put(`${API}/admin/landing-page`, null, { params }),
+  getPublicStats: () => axios.get(`${API}/public/stats`),
   // Crypto Payments
   getPaymentAddresses: () => axios.get(`${API}/payments/addresses`),
   createDeposit: (amount, currency, network, txHash) =>
@@ -180,9 +185,9 @@ const api = {
 // Components
 const Sidebar = ({ activeTab, setActiveTab, sidebarOpen, setSidebarOpen, botActive, isAdmin }) => {
   const userTabs = [
-    { id: "dashboard", label: "Dashboard", icon: BarChart3 },
-    { id: "bot", label: "Auto Bot", icon: Zap, highlight: botActive },
-    { id: "signals", label: "Signals", icon: Activity },
+    { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+    { id: "bot", label: "Auto Bot", icon: Bot, highlight: botActive },
+    { id: "signals", label: "Signals", icon: Zap },
     { id: "trades", label: "Trades", icon: Target },
     { id: "copytrade", label: "Copy Trade", icon: Copy },
     { id: "referrals", label: "Referrals", icon: Gift },
