@@ -1390,9 +1390,37 @@ const SettingsPage = ({ store }) => {
               <span className="text-white">{mt5Status?.positions?.length || 0}</span>
             </div>
           </div>
-          <div className="mt-4 p-3 bg-slate-700/50 rounded-lg">
-            <p className="text-slate-400 text-sm">
-              To switch to live mode, add your MT5 credentials in the backend .env file.
+          
+          {/* MT5 Configuration Display */}
+          {mt5Status?.config && (
+            <div className="mt-4 space-y-2">
+              <h3 className="text-sm font-medium text-slate-300">MT5 Configuration</h3>
+              <div className="p-3 bg-slate-700/50 rounded-lg space-y-2 text-sm">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-400">Server</span>
+                  <span className="text-white font-mono">{mt5Status.config.server || "Not Set"}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-400">Company</span>
+                  <span className="text-white">{mt5Status.config.company || "Not Set"}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-400">Login</span>
+                  <span className="text-white font-mono">{mt5Status.config.login || "Not Set"}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-400">Password</span>
+                  <span className={mt5Status.config.password_set ? "text-green-400" : "text-red-400"}>
+                    {mt5Status.config.password_set ? "✓ Set" : "✗ Not Set"}
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+          
+          <div className="mt-4 p-3 bg-blue-500/10 border border-blue-500/30 rounded-lg">
+            <p className="text-blue-400 text-sm">
+              <strong>Note:</strong> Live MT5 trading requires a Windows environment. Currently running in mock mode for demo purposes.
             </p>
           </div>
         </div>
