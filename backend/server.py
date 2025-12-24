@@ -617,7 +617,7 @@ async def generate_signal(symbol: str, source: str = "yahoo"):
 @api_router.post("/users")
 async def create_user(username: str, email: str, referred_by: Optional[str] = None):
     """Create a new user"""
-    existing = await db.users.find_one({"email": email})
+    existing = await db.users.find_one({"email": email}, {"_id": 0})
     if existing:
         raise HTTPException(status_code=400, detail="Email already exists")
     
@@ -626,6 +626,8 @@ async def create_user(username: str, email: str, referred_by: Optional[str] = No
     user_dict["created_at"] = user_dict["created_at"].isoformat()
     await db.users.insert_one(user_dict)
     
+    # Remove _id from response
+    user_dict.pop("_id", None)
     return user_dict
 
 @api_router.get("/users/{user_id}")
