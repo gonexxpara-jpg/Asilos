@@ -312,6 +312,41 @@ class Settings(BaseModel):
     risk_percent: float = 1.0
     max_spread_pips: float = 3.0
 
+# ============ RANKING SYSTEM MODELS ============
+
+class RankingSettings(BaseModel):
+    id: str = "ranking_settings"
+    # Tier thresholds (downline subscriptions count)
+    bronze_min: int = 1
+    bronze_max: int = 5
+    silver_min: int = 6
+    silver_max: int = 15
+    gold_min: int = 16
+    gold_max: int = 30
+    platinum_min: int = 31
+    platinum_max: int = 50
+    diamond_min: int = 51
+    # Reward amounts per tier (bonus credits)
+    bronze_reward: float = 10.0
+    silver_reward: float = 25.0
+    gold_reward: float = 50.0
+    platinum_reward: float = 100.0
+    diamond_reward: float = 200.0
+    # System settings
+    enabled: bool = True
+    auto_distribute_rewards: bool = True
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class UserRanking(BaseModel):
+    user_id: str
+    tier: str  # bronze, silver, gold, platinum, diamond
+    downline_subscriptions: int
+    total_downlines: int
+    next_tier: Optional[str]
+    subscriptions_to_next: int
+    reward_earned: float
+    last_calculated: datetime
+
 # ============ SMC TRADING LOGIC ============
 
 def detect_structure(candles: List[dict]) -> str:
