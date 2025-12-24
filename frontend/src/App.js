@@ -199,6 +199,7 @@ const Sidebar = ({ activeTab, setActiveTab, sidebarOpen, setSidebarOpen, botActi
     { id: "signals", label: "Signals", icon: Zap },
     { id: "trades", label: "Trades", icon: Target },
     { id: "copytrade", label: "Copy Trade", icon: Copy },
+    { id: "rankings", label: "Rankings", icon: Crown },
     { id: "referrals", label: "Referrals", icon: Gift },
     { id: "deposit", label: "Deposit", icon: Upload },
     { id: "withdraw", label: "Withdraw", icon: Download },
@@ -213,6 +214,7 @@ const Sidebar = ({ activeTab, setActiveTab, sidebarOpen, setSidebarOpen, botActi
     { id: "admin-withdrawals", label: "Withdrawals", icon: Download },
     { id: "admin-payments", label: "Payments", icon: CreditCard },
     { id: "admin-landing", label: "Edit Landing Page", icon: Edit3 },
+    { id: "admin-rankings", label: "Ranking Settings", icon: Trophy },
     { id: "admin-settings", label: "Platform Settings", icon: Settings },
   ];
 
