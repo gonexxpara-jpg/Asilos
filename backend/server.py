@@ -771,7 +771,7 @@ async def get_signals():
 
 @api_router.post("/signals/generate/{symbol}")
 async def generate_signal(symbol: str, source: str = "yahoo"):
-    """Generate a trading signal for a symbol"""
+    """Generate a trading signal for a symbol with CRT+TBS confirmation"""
     if source == "yahoo":
         candles = await fetch_yahoo_data(symbol)
     elif source == "twelvedata":
@@ -782,48 +782,56 @@ async def generate_signal(symbol: str, source: str = "yahoo"):
     if not candles:
         candles = generate_mock_candles(symbol)
     
-    structure = detect_structure(candles)
-    liquidity = liquidity_sweep(candles)
+    # Use advanced signal generation with CRT+TBS
+    signal_data = generate_trade_signal_advanced(candles)
     
-    last_candle = candles[-1]
-    entry = last_candle["close"]
+    if not signal_data:
+        return {"error": "No clear signal", "structure": detect_structure(candles)}
     
-    if structure == "BOS_UP" or (liquidity == "SELL_SIDE"):
-        direction = "BUY"
-        stop_loss = last_candle["low"] - (last_candle["high"] - last_candle["low"]) * 0.5
-        take_profit = entry + (entry - stop_loss) * 3
-    elif structure == "BOS_DOWN" or (liquidity == "BUY_SIDE"):
-        direction = "SELL"
-        stop_loss = last_candle["high"] + (last_candle["high"] - last_candle["low"]) * 0.5
-        take_profit = entry - (stop_loss - entry) * 3
-    else:
-        return {"error": "No clear signal", "structure": structure}
+    # Check decision engine
+    current_hour = datetime.now(timezone.utc).hour
+    account = {"balance": 10000, "start_balance": 10000}
+    decision = trade_decision_engine(candles, account, symbol, current_hour)
     
-    rr = abs(take_profit - entry) / abs(entry - stop_loss) if stop_loss != entry else 0
-    ai_score = ai_confirm(structure, liquidity, rr)
+    if decision and decision.get("blocked"):
+        return {
+            "error": decision.get("reason", "Signal blocked"),
+            "ai_score": signal_data["ai_score"],
+            "decision": decision
+        }
     
-    if ai_score < 80:
-        return {"error": "Signal score too low", "ai_score": ai_score, "threshold": 80}
+    if signal_data["ai_score"] < 70:
+        return {
+            "error": "Signal score too low",
+            "ai_score": signal_data["ai_score"],
+            "threshold": 70,
+            "confirmation": signal_data["confirmation"]
+        }
     
-    lot_size = position_size(10000, 1, abs(entry - stop_loss) * 10000)
+    lot_size = position_size(10000, 1, abs(signal_data["entry"] - signal_data["stop_loss"]) * 10000)
     
     signal = TradeSignal(
         symbol=symbol,
-        direction=direction,
-        entry=entry,
-        stop_loss=stop_loss,
-        take_profit=take_profit,
-        ai_score=ai_score,
-        structure=structure,
-        liquidity=liquidity,
-        risk_reward=round(rr, 2),
-        lot_size=lot_size
+        direction=signal_data["direction"],
+        entry=signal_data["entry"],
+        stop_loss=signal_data["stop_loss"],
+        take_profit=signal_data["take_profit"],
+        ai_score=signal_data["ai_score"],
+        structure=signal_data["structure"],
+        liquidity=signal_data["liquidity"],
+        crt=signal_data["crt"],
+        tbs=signal_data["tbs"],
+        risk_reward=signal_data["rr"],
+        lot_size=lot_size,
+        confirmation=signal_data["confirmation"]
     )
     
     signal_dict = signal.model_dump()
     signal_dict["timestamp"] = signal_dict["timestamp"].isoformat()
     await db.signals.insert_one(signal_dict)
     
+    # Remove _id from response
+    signal_dict.pop("_id", None)
     return signal_dict
 
 # User Endpoints
