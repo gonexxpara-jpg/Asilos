@@ -1,52 +1,1594 @@
-import { useEffect } from "react";
+import { useEffect, useState, useCallback } from "react";
 import "@/App.css";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
 import axios from "axios";
+import {
+  TrendingUp,
+  TrendingDown,
+  Activity,
+  Users,
+  Wallet,
+  Settings,
+  BarChart3,
+  Copy,
+  Gift,
+  Key,
+  ChevronRight,
+  RefreshCw,
+  AlertTriangle,
+  CheckCircle,
+  XCircle,
+  DollarSign,
+  Target,
+  Shield,
+  Zap,
+  Eye,
+  Play,
+  Pause,
+  Menu,
+  X,
+  Clock,
+  ArrowUpRight,
+  ArrowDownRight,
+} from "lucide-react";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
 
-const Home = () => {
-  const helloWorldApi = async () => {
+// Zustand-like simple state
+const useStore = () => {
+  const [state, setState] = useState({
+    user: null,
+    settings: null,
+    signals: [],
+    trades: [],
+    candles: [],
+    analysis: null,
+    dashboardStats: null,
+    selectedSymbol: "EURUSD",
+    dataSource: "mock",
+    loading: false,
+    error: null,
+  });
+
+  const updateState = (updates) => setState((prev) => ({ ...prev, ...updates }));
+  return { ...state, updateState };
+};
+
+// API Functions
+const api = {
+  getDashboardStats: () => axios.get(`${API}/dashboard/stats`),
+  getMarketData: (symbol, source) =>
+    axios.get(`${API}/market-data/${symbol}?source=${source}&count=100`),
+  getAnalysis: (symbol, source) =>
+    axios.get(`${API}/analysis/${symbol}?source=${source}`),
+  getSignals: () => axios.get(`${API}/signals`),
+  generateSignal: (symbol, source) =>
+    axios.post(`${API}/signals/generate/${symbol}?source=${source}`),
+  getTrades: (userId) =>
+    axios.get(`${API}/trades${userId ? `?user_id=${userId}` : ""}`),
+  createTrade: (data) =>
+    axios.post(`${API}/trades`, null, { params: data }),
+  closeTrade: (tradeId, closePrice) =>
+    axios.post(`${API}/trades/${tradeId}/close?close_price=${closePrice}`),
+  getUsers: () => axios.get(`${API}/users`),
+  createUser: (username, email, referredBy) =>
+    axios.post(`${API}/users?username=${username}&email=${email}${referredBy ? `&referred_by=${referredBy}` : ""}`),
+  getWallet: (userId) => axios.get(`${API}/wallet/${userId}`),
+  deposit: (userId, amount) =>
+    axios.post(`${API}/wallet/${userId}/deposit?amount=${amount}`),
+  withdraw: (userId, amount) =>
+    axios.post(`${API}/wallet/${userId}/withdraw?amount=${amount}`),
+  getMasters: () => axios.get(`${API}/copy-trade/masters`),
+  followMaster: (followerId, masterId, ratio) =>
+    axios.post(`${API}/copy-trade/follow?follower_id=${followerId}&master_id=${masterId}&ratio=${ratio}`),
+  becomeMaster: (userId) => axios.post(`${API}/copy-trade/become-master/${userId}`),
+  getFollowers: (masterId) => axios.get(`${API}/copy-trade/followers/${masterId}`),
+  getReferrals: (userId) => axios.get(`${API}/referrals/${userId}`),
+  getReferralStats: (userId) => axios.get(`${API}/referrals/stats/${userId}`),
+  getLicenses: (userId) => axios.get(`${API}/licenses/${userId}`),
+  createLicense: (userId, plan, days) =>
+    axios.post(`${API}/licenses?user_id=${userId}&plan=${plan}&days=${days}`),
+  validateLicense: (key) => axios.post(`${API}/licenses/validate?key=${key}`),
+  getSettings: () => axios.get(`${API}/settings`),
+  getMt5Status: () => axios.get(`${API}/settings/mt5-status`),
+};
+
+// Components
+const Sidebar = ({ activeTab, setActiveTab, sidebarOpen, setSidebarOpen }) => {
+  const tabs = [
+    { id: "dashboard", label: "Dashboard", icon: BarChart3 },
+    { id: "signals", label: "Signals", icon: Zap },
+    { id: "trades", label: "Trades", icon: Activity },
+    { id: "copytrade", label: "Copy Trade", icon: Copy },
+    { id: "referrals", label: "Referrals", icon: Gift },
+    { id: "licenses", label: "Licenses", icon: Key },
+    { id: "wallet", label: "Wallet", icon: Wallet },
+    { id: "settings", label: "Settings", icon: Settings },
+  ];
+
+  return (
+    <>
+      {/* Mobile overlay */}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 bg-black/50 z-40 lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+      
+      <aside
+        className={`fixed lg:static inset-y-0 left-0 z-50 w-64 bg-slate-900 border-r border-slate-700 transform transition-transform duration-300 lg:transform-none ${
+          sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
+        }`}
+      >
+        <div className="p-4 border-b border-slate-700 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 bg-gradient-to-r from-blue-500 to-purple-500 rounded-lg flex items-center justify-center">
+              <TrendingUp className="w-5 h-5 text-white" />
+            </div>
+            <span className="text-lg font-bold text-white">SmartTrade</span>
+          </div>
+          <button
+            className="lg:hidden text-slate-400 hover:text-white"
+            onClick={() => setSidebarOpen(false)}
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+        <nav className="p-4 space-y-1">
+          {tabs.map((tab) => (
+            <button
+              key={tab.id}
+              data-testid={`nav-${tab.id}`}
+              onClick={() => {
+                setActiveTab(tab.id);
+                setSidebarOpen(false);
+              }}
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all ${
+                activeTab === tab.id
+                  ? "bg-blue-600 text-white"
+                  : "text-slate-400 hover:text-white hover:bg-slate-800"
+              }`}
+            >
+              <tab.icon className="w-5 h-5" />
+              {tab.label}
+            </button>
+          ))}
+        </nav>
+      </aside>
+    </>
+  );
+};
+
+const Header = ({ user, settings, setSidebarOpen }) => (
+  <header className="bg-slate-900 border-b border-slate-700 px-4 py-3">
+    <div className="flex items-center justify-between">
+      <div className="flex items-center gap-4">
+        <button
+          className="lg:hidden text-slate-400 hover:text-white"
+          onClick={() => setSidebarOpen(true)}
+        >
+          <Menu className="w-6 h-6" />
+        </button>
+        <div className="hidden sm:flex items-center gap-2 text-sm">
+          <span
+            className={`px-2 py-1 rounded text-xs font-medium ${
+              settings?.mt5_mode === "live"
+                ? "bg-green-500/20 text-green-400"
+                : "bg-yellow-500/20 text-yellow-400"
+            }`}
+          >
+            {settings?.mt5_mode === "live" ? "LIVE" : "MOCK"}
+          </span>
+          <span className="text-slate-400">|</span>
+          <span className="text-slate-300">{settings?.data_source?.toUpperCase()}</span>
+        </div>
+      </div>
+      <div className="flex items-center gap-4">
+        {user && (
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 bg-gradient-to-r from-blue-500 to-purple-500 rounded-full flex items-center justify-center">
+              <span className="text-white text-sm font-medium">
+                {user.username?.[0]?.toUpperCase() || "U"}
+              </span>
+            </div>
+            <div className="hidden sm:block">
+              <p className="text-sm font-medium text-white">{user.username}</p>
+              <p className="text-xs text-slate-400">
+                ${((user.balance || 0) + (user.profit || 0)).toFixed(2)}
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  </header>
+);
+
+const StatCard = ({ title, value, icon: Icon, trend, color = "blue" }) => (
+  <div className="bg-slate-800 rounded-xl p-4 border border-slate-700">
+    <div className="flex items-center justify-between mb-2">
+      <span className="text-slate-400 text-sm">{title}</span>
+      <div className={`p-2 rounded-lg bg-${color}-500/20`}>
+        <Icon className={`w-4 h-4 text-${color}-400`} />
+      </div>
+    </div>
+    <p className="text-2xl font-bold text-white">{value}</p>
+    {trend !== undefined && (
+      <div className="flex items-center gap-1 mt-1">
+        {trend >= 0 ? (
+          <ArrowUpRight className="w-4 h-4 text-green-400" />
+        ) : (
+          <ArrowDownRight className="w-4 h-4 text-red-400" />
+        )}
+        <span
+          className={`text-sm ${trend >= 0 ? "text-green-400" : "text-red-400"}`}
+        >
+          {Math.abs(trend)}%
+        </span>
+      </div>
+    )}
+  </div>
+);
+
+const CandleChart = ({ candles, analysis }) => {
+  if (!candles || candles.length === 0) {
+    return (
+      <div className="bg-slate-800 rounded-xl p-4 border border-slate-700 h-64 flex items-center justify-center">
+        <p className="text-slate-400">No data available</p>
+      </div>
+    );
+  }
+
+  const maxHigh = Math.max(...candles.map((c) => c.high));
+  const minLow = Math.min(...candles.map((c) => c.low));
+  const range = maxHigh - minLow;
+  const chartHeight = 200;
+  const chartWidth = 100;
+
+  const scaleY = (value) => {
+    return chartHeight - ((value - minLow) / range) * chartHeight;
+  };
+
+  return (
+    <div className="bg-slate-800 rounded-xl p-4 border border-slate-700">
+      <div className="flex items-center justify-between mb-4">
+        <h3 className="text-white font-medium">Price Chart</h3>
+        {analysis && (
+          <div className="flex items-center gap-2">
+            <span
+              className={`px-2 py-1 rounded text-xs font-medium ${
+                analysis.structure?.includes("UP")
+                  ? "bg-green-500/20 text-green-400"
+                  : analysis.structure?.includes("DOWN")
+                  ? "bg-red-500/20 text-red-400"
+                  : "bg-yellow-500/20 text-yellow-400"
+              }`}
+            >
+              {analysis.structure}
+            </span>
+            {analysis.liquidity && (
+              <span className="px-2 py-1 rounded text-xs font-medium bg-purple-500/20 text-purple-400">
+                {analysis.liquidity}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+      <div className="relative h-52 overflow-hidden">
+        <svg
+          viewBox={`0 0 ${chartWidth} ${chartHeight}`}
+          className="w-full h-full"
+          preserveAspectRatio="none"
+        >
+          {candles.slice(-30).map((candle, i) => {
+            const x = (i / 29) * (chartWidth - 4) + 2;
+            const isGreen = candle.close >= candle.open;
+            const bodyTop = scaleY(Math.max(candle.open, candle.close));
+            const bodyBottom = scaleY(Math.min(candle.open, candle.close));
+            const bodyHeight = Math.max(bodyBottom - bodyTop, 0.5);
+
+            return (
+              <g key={i}>
+                {/* Wick */}
+                <line
+                  x1={x}
+                  y1={scaleY(candle.high)}
+                  x2={x}
+                  y2={scaleY(candle.low)}
+                  stroke={isGreen ? "#22c55e" : "#ef4444"}
+                  strokeWidth="0.3"
+                />
+                {/* Body */}
+                <rect
+                  x={x - 1}
+                  y={bodyTop}
+                  width="2"
+                  height={bodyHeight}
+                  fill={isGreen ? "#22c55e" : "#ef4444"}
+                />
+              </g>
+            );
+          })}
+          
+          {/* Order Block visualization */}
+          {analysis?.order_block && (
+            <rect
+              x="0"
+              y={scaleY(analysis.order_block.high)}
+              width={chartWidth}
+              height={scaleY(analysis.order_block.low) - scaleY(analysis.order_block.high)}
+              fill={analysis.order_block.type === "BULLISH" ? "rgba(34, 197, 94, 0.1)" : "rgba(239, 68, 68, 0.1)"}
+              stroke={analysis.order_block.type === "BULLISH" ? "#22c55e" : "#ef4444"}
+              strokeWidth="0.3"
+              strokeDasharray="2"
+            />
+          )}
+          
+          {/* FVG visualization */}
+          {analysis?.fvg && (
+            <rect
+              x="0"
+              y={scaleY(analysis.fvg.top)}
+              width={chartWidth}
+              height={scaleY(analysis.fvg.bottom) - scaleY(analysis.fvg.top)}
+              fill={analysis.fvg.type === "BULLISH" ? "rgba(59, 130, 246, 0.15)" : "rgba(249, 115, 22, 0.15)"}
+              stroke={analysis.fvg.type === "BULLISH" ? "#3b82f6" : "#f97316"}
+              strokeWidth="0.3"
+            />
+          )}
+        </svg>
+      </div>
+      <div className="flex justify-between text-xs text-slate-400 mt-2">
+        <span>L: {minLow.toFixed(5)}</span>
+        <span>H: {maxHigh.toFixed(5)}</span>
+      </div>
+    </div>
+  );
+};
+
+const SignalCard = ({ signal, onExecute }) => (
+  <div className="bg-slate-800 rounded-xl p-4 border border-slate-700">
+    <div className="flex items-center justify-between mb-3">
+      <div className="flex items-center gap-2">
+        <span className="text-white font-medium">{signal.symbol}</span>
+        <span
+          className={`px-2 py-0.5 rounded text-xs font-medium ${
+            signal.direction === "BUY"
+              ? "bg-green-500/20 text-green-400"
+              : "bg-red-500/20 text-red-400"
+          }`}
+        >
+          {signal.direction}
+        </span>
+      </div>
+      <div className="flex items-center gap-1">
+        <Target className="w-4 h-4 text-blue-400" />
+        <span className="text-blue-400 font-medium">{signal.ai_score}%</span>
+      </div>
+    </div>
+    <div className="grid grid-cols-3 gap-2 text-sm mb-3">
+      <div>
+        <p className="text-slate-400 text-xs">Entry</p>
+        <p className="text-white">{signal.entry?.toFixed(5)}</p>
+      </div>
+      <div>
+        <p className="text-slate-400 text-xs">SL</p>
+        <p className="text-red-400">{signal.stop_loss?.toFixed(5)}</p>
+      </div>
+      <div>
+        <p className="text-slate-400 text-xs">TP</p>
+        <p className="text-green-400">{signal.take_profit?.toFixed(5)}</p>
+      </div>
+    </div>
+    <div className="flex items-center justify-between">
+      <span className="text-xs text-slate-400">RR: {signal.risk_reward}:1</span>
+      {onExecute && (
+        <button
+          onClick={() => onExecute(signal)}
+          className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-sm rounded-lg transition-colors"
+          data-testid={`execute-signal-${signal.id}`}
+        >
+          Execute
+        </button>
+      )}
+    </div>
+  </div>
+);
+
+const AnalysisPanel = ({ analysis }) => {
+  if (!analysis) return null;
+
+  return (
+    <div className="bg-slate-800 rounded-xl p-4 border border-slate-700">
+      <h3 className="text-white font-medium mb-4">SMC Analysis</h3>
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <span className="text-slate-400">Structure</span>
+          <span
+            className={`px-2 py-1 rounded text-xs font-medium ${
+              analysis.structure?.includes("UP")
+                ? "bg-green-500/20 text-green-400"
+                : analysis.structure?.includes("DOWN")
+                ? "bg-red-500/20 text-red-400"
+                : "bg-yellow-500/20 text-yellow-400"
+            }`}
+          >
+            {analysis.structure}
+          </span>
+        </div>
+        <div className="flex items-center justify-between">
+          <span className="text-slate-400">Liquidity</span>
+          <span className="text-white">{analysis.liquidity || "None"}</span>
+        </div>
+        <div className="flex items-center justify-between">
+          <span className="text-slate-400">Order Block</span>
+          <span
+            className={`text-sm ${
+              analysis.order_block?.type === "BULLISH"
+                ? "text-green-400"
+                : analysis.order_block?.type === "BEARISH"
+                ? "text-red-400"
+                : "text-slate-400"
+            }`}
+          >
+            {analysis.order_block?.type || "None"}
+          </span>
+        </div>
+        <div className="flex items-center justify-between">
+          <span className="text-slate-400">FVG</span>
+          <span
+            className={`text-sm ${
+              analysis.fvg?.type === "BULLISH"
+                ? "text-green-400"
+                : analysis.fvg?.type === "BEARISH"
+                ? "text-red-400"
+                : "text-slate-400"
+            }`}
+          >
+            {analysis.fvg?.type || "None"}
+          </span>
+        </div>
+        <div className="border-t border-slate-700 pt-3 mt-3">
+          <div className="flex items-center justify-between">
+            <span className="text-slate-400">AI Score</span>
+            <div className="flex items-center gap-2">
+              <div className="w-24 h-2 bg-slate-700 rounded-full overflow-hidden">
+                <div
+                  className={`h-full rounded-full ${
+                    analysis.ai_score >= 80
+                      ? "bg-green-500"
+                      : analysis.ai_score >= 60
+                      ? "bg-yellow-500"
+                      : "bg-red-500"
+                  }`}
+                  style={{ width: `${analysis.ai_score}%` }}
+                />
+              </div>
+              <span
+                className={`font-medium ${
+                  analysis.ai_score >= 80
+                    ? "text-green-400"
+                    : analysis.ai_score >= 60
+                    ? "text-yellow-400"
+                    : "text-red-400"
+                }`}
+              >
+                {analysis.ai_score}%
+              </span>
+            </div>
+          </div>
+        </div>
+        {analysis.signal && (
+          <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg p-3 mt-3">
+            <div className="flex items-center gap-2 mb-2">
+              <CheckCircle className="w-4 h-4 text-blue-400" />
+              <span className="text-blue-400 font-medium">Signal Ready</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2 text-sm">
+              <div>
+                <span className="text-slate-400">Direction: </span>
+                <span
+                  className={signal.direction === "BUY" ? "text-green-400" : "text-red-400"}
+                >
+                  {analysis.signal}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-400">RR: </span>
+                <span className="text-white">{analysis.risk_reward}:1</span>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+const TradeCard = ({ trade, onClose }) => (
+  <div className="bg-slate-800 rounded-xl p-4 border border-slate-700">
+    <div className="flex items-center justify-between mb-2">
+      <div className="flex items-center gap-2">
+        <span className="text-white font-medium">{trade.symbol}</span>
+        <span
+          className={`px-2 py-0.5 rounded text-xs font-medium ${
+            trade.direction === "BUY"
+              ? "bg-green-500/20 text-green-400"
+              : "bg-red-500/20 text-red-400"
+          }`}
+        >
+          {trade.direction}
+        </span>
+        {trade.is_copy && (
+          <span className="px-2 py-0.5 rounded text-xs font-medium bg-purple-500/20 text-purple-400">
+            COPY
+          </span>
+        )}
+      </div>
+      <span
+        className={`px-2 py-0.5 rounded text-xs font-medium ${
+          trade.status === "open"
+            ? "bg-blue-500/20 text-blue-400"
+            : trade.pnl >= 0
+            ? "bg-green-500/20 text-green-400"
+            : "bg-red-500/20 text-red-400"
+        }`}
+      >
+        {trade.status.toUpperCase()}
+      </span>
+    </div>
+    <div className="grid grid-cols-4 gap-2 text-sm mb-2">
+      <div>
+        <p className="text-slate-400 text-xs">Entry</p>
+        <p className="text-white">{trade.entry_price?.toFixed(5)}</p>
+      </div>
+      <div>
+        <p className="text-slate-400 text-xs">Lot</p>
+        <p className="text-white">{trade.lot_size}</p>
+      </div>
+      <div>
+        <p className="text-slate-400 text-xs">SL</p>
+        <p className="text-red-400">{trade.stop_loss?.toFixed(5)}</p>
+      </div>
+      <div>
+        <p className="text-slate-400 text-xs">TP</p>
+        <p className="text-green-400">{trade.take_profit?.toFixed(5)}</p>
+      </div>
+    </div>
+    {trade.status === "closed" && (
+      <div className="flex items-center justify-between pt-2 border-t border-slate-700">
+        <span className="text-slate-400 text-sm">P&L</span>
+        <span
+          className={`font-medium ${
+            trade.pnl >= 0 ? "text-green-400" : "text-red-400"
+          }`}
+        >
+          {trade.pnl >= 0 ? "+" : ""}
+          ${trade.pnl?.toFixed(2)}
+        </span>
+      </div>
+    )}
+    {trade.status === "open" && onClose && (
+      <button
+        onClick={() => onClose(trade)}
+        className="w-full mt-2 px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white text-sm rounded-lg transition-colors"
+        data-testid={`close-trade-${trade.id}`}
+      >
+        Close Trade
+      </button>
+    )}
+  </div>
+);
+
+// Pages
+const DashboardPage = ({ store, refreshData }) => {
+  const { dashboardStats, candles, analysis, selectedSymbol, dataSource, loading } = store;
+
+  const symbols = ["EURUSD", "GBPUSD", "USDJPY", "XAUUSD", "BTCUSD", "AAPL", "MSFT", "SPY"];
+  const sources = ["mock", "yahoo", "twelvedata", "alphavantage"];
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <h1 className="text-2xl font-bold text-white">Dashboard</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={selectedSymbol}
+            onChange={(e) => {
+              store.updateState({ selectedSymbol: e.target.value });
+              refreshData(e.target.value, dataSource);
+            }}
+            className="bg-slate-800 border border-slate-600 text-white rounded-lg px-3 py-2 text-sm"
+            data-testid="symbol-select"
+          >
+            {symbols.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+          <select
+            value={dataSource}
+            onChange={(e) => {
+              store.updateState({ dataSource: e.target.value });
+              refreshData(selectedSymbol, e.target.value);
+            }}
+            className="bg-slate-800 border border-slate-600 text-white rounded-lg px-3 py-2 text-sm"
+            data-testid="source-select"
+          >
+            {sources.map((s) => (
+              <option key={s} value={s}>
+                {s.toUpperCase()}
+              </option>
+            ))}
+          </select>
+          <button
+            onClick={() => refreshData(selectedSymbol, dataSource)}
+            className="p-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors"
+            data-testid="refresh-btn"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard
+          title="Total Users"
+          value={dashboardStats?.total_users || 0}
+          icon={Users}
+          color="blue"
+        />
+        <StatCard
+          title="Total Trades"
+          value={dashboardStats?.total_trades || 0}
+          icon={Activity}
+          color="green"
+        />
+        <StatCard
+          title="Open Positions"
+          value={dashboardStats?.open_trades || 0}
+          icon={Target}
+          color="yellow"
+        />
+        <StatCard
+          title="Signals Generated"
+          value={dashboardStats?.total_signals || 0}
+          icon={Zap}
+          color="purple"
+        />
+      </div>
+
+      <div className="grid lg:grid-cols-3 gap-6">
+        <div className="lg:col-span-2">
+          <CandleChart candles={candles} analysis={analysis} />
+        </div>
+        <div>
+          <AnalysisPanel analysis={analysis} />
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const SignalsPage = ({ store, refreshData }) => {
+  const { signals, selectedSymbol, dataSource, loading } = store;
+  const [generating, setGenerating] = useState(false);
+
+  const generateSignal = async () => {
+    setGenerating(true);
     try {
-      const response = await axios.get(`${API}/`);
-      console.log(response.data.message);
-    } catch (e) {
-      console.error(e, `errored out requesting / api`);
+      await api.generateSignal(selectedSymbol, dataSource);
+      const res = await api.getSignals();
+      store.updateState({ signals: res.data.signals });
+    } catch (error) {
+      console.error("Error generating signal:", error);
+    }
+    setGenerating(false);
+  };
+
+  const executeSignal = async (signal) => {
+    try {
+      const userId = store.user?.id;
+      if (!userId) {
+        alert("Please create a user first in Settings");
+        return;
+      }
+      await api.createTrade({
+        user_id: userId,
+        symbol: signal.symbol,
+        direction: signal.direction,
+        lot_size: signal.lot_size,
+        entry_price: signal.entry,
+        stop_loss: signal.stop_loss,
+        take_profit: signal.take_profit,
+      });
+      alert("Trade executed successfully!");
+    } catch (error) {
+      console.error("Error executing trade:", error);
+      alert("Failed to execute trade");
     }
   };
 
-  useEffect(() => {
-    helloWorldApi();
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold text-white">Trading Signals</h1>
+        <button
+          onClick={generateSignal}
+          disabled={generating}
+          className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-600 text-white rounded-lg transition-colors"
+          data-testid="generate-signal-btn"
+        >
+          {generating ? (
+            <RefreshCw className="w-4 h-4 animate-spin" />
+          ) : (
+            <Zap className="w-4 h-4" />
+          )}
+          Generate Signal
+        </button>
+      </div>
+
+      {signals.length === 0 ? (
+        <div className="bg-slate-800 rounded-xl p-8 border border-slate-700 text-center">
+          <Zap className="w-12 h-12 text-slate-600 mx-auto mb-4" />
+          <p className="text-slate-400">No signals yet. Generate a signal to get started.</p>
+        </div>
+      ) : (
+        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {signals.map((signal) => (
+            <SignalCard key={signal.id} signal={signal} onExecute={executeSignal} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+const TradesPage = ({ store }) => {
+  const [trades, setTrades] = useState([]);
+  const [loading, setLoading] = useState(false);
+
+  const loadTrades = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await api.getTrades();
+      setTrades(res.data.trades);
+    } catch (error) {
+      console.error("Error loading trades:", error);
+    }
+    setLoading(false);
   }, []);
 
+  useEffect(() => {
+    loadTrades();
+  }, [loadTrades]);
+
+  const closeTrade = async (trade) => {
+    try {
+      const closePrice = trade.entry_price * (1 + (Math.random() - 0.5) * 0.01);
+      await api.closeTrade(trade.id, closePrice);
+      loadTrades();
+    } catch (error) {
+      console.error("Error closing trade:", error);
+    }
+  };
+
+  const openTrades = trades.filter((t) => t.status === "open");
+  const closedTrades = trades.filter((t) => t.status === "closed");
+
   return (
-    <div>
-      <header className="App-header">
-        <a
-          className="App-link"
-          href="https://emergent.sh"
-          target="_blank"
-          rel="noopener noreferrer"
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold text-white">Trades</h1>
+        <button
+          onClick={loadTrades}
+          className="p-2 bg-slate-700 hover:bg-slate-600 text-white rounded-lg transition-colors"
+          data-testid="refresh-trades-btn"
         >
-          <img src="https://avatars.githubusercontent.com/in/1201222?s=120&u=2686cf91179bbafbc7a71bfbc43004cf9ae1acea&v=4" />
-        </a>
-        <p className="mt-5">Building something incredible ~!</p>
-      </header>
+          <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+        </button>
+      </div>
+
+      <div className="space-y-6">
+        <div>
+          <h2 className="text-lg font-medium text-white mb-3">Open Positions ({openTrades.length})</h2>
+          {openTrades.length === 0 ? (
+            <div className="bg-slate-800 rounded-xl p-6 border border-slate-700 text-center">
+              <p className="text-slate-400">No open positions</p>
+            </div>
+          ) : (
+            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {openTrades.map((trade) => (
+                <TradeCard key={trade.id} trade={trade} onClose={closeTrade} />
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div>
+          <h2 className="text-lg font-medium text-white mb-3">Trade History ({closedTrades.length})</h2>
+          {closedTrades.length === 0 ? (
+            <div className="bg-slate-800 rounded-xl p-6 border border-slate-700 text-center">
+              <p className="text-slate-400">No trade history</p>
+            </div>
+          ) : (
+            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {closedTrades.map((trade) => (
+                <TradeCard key={trade.id} trade={trade} />
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const CopyTradePage = ({ store }) => {
+  const [masters, setMasters] = useState([]);
+  const [followers, setFollowers] = useState([]);
+  const [loading, setLoading] = useState(false);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const mastersRes = await api.getMasters();
+      setMasters(mastersRes.data.masters);
+      if (store.user?.id) {
+        const followersRes = await api.getFollowers(store.user.id);
+        setFollowers(followersRes.data.followers);
+      }
+    } catch (error) {
+      console.error("Error loading copy trade data:", error);
+    }
+    setLoading(false);
+  }, [store.user?.id]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const becomeMaster = async () => {
+    if (!store.user?.id) {
+      alert("Please create a user first");
+      return;
+    }
+    try {
+      await api.becomeMaster(store.user.id);
+      alert("You are now a master trader!");
+      loadData();
+    } catch (error) {
+      console.error("Error becoming master:", error);
+    }
+  };
+
+  const followMaster = async (masterId) => {
+    if (!store.user?.id) {
+      alert("Please create a user first");
+      return;
+    }
+    try {
+      await api.followMaster(store.user.id, masterId, 1.0);
+      alert("Now following master trader!");
+      loadData();
+    } catch (error) {
+      console.error("Error following master:", error);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold text-white">Copy Trading</h1>
+        <button
+          onClick={becomeMaster}
+          className="flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors"
+          data-testid="become-master-btn"
+        >
+          <Users className="w-4 h-4" />
+          Become Master
+        </button>
+      </div>
+
+      <div className="grid lg:grid-cols-2 gap-6">
+        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+          <h2 className="text-lg font-medium text-white mb-4">Master Traders</h2>
+          {masters.length === 0 ? (
+            <p className="text-slate-400">No master traders yet</p>
+          ) : (
+            <div className="space-y-3">
+              {masters.map((master) => (
+                <div
+                  key={master.id}
+                  className="flex items-center justify-between p-3 bg-slate-700/50 rounded-lg"
+                >
+                  <div>
+                    <p className="text-white font-medium">{master.username}</p>
+                    <p className="text-slate-400 text-sm">
+                      Balance: ${master.balance?.toFixed(2)}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => followMaster(master.id)}
+                    className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-sm rounded-lg transition-colors"
+                    data-testid={`follow-master-${master.id}`}
+                  >
+                    Follow
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+          <h2 className="text-lg font-medium text-white mb-4">Your Followers</h2>
+          {followers.length === 0 ? (
+            <p className="text-slate-400">No followers yet</p>
+          ) : (
+            <div className="space-y-3">
+              {followers.map((follower) => (
+                <div
+                  key={follower.id}
+                  className="flex items-center justify-between p-3 bg-slate-700/50 rounded-lg"
+                >
+                  <div>
+                    <p className="text-white font-medium">Follower</p>
+                    <p className="text-slate-400 text-sm">Ratio: {follower.ratio}x</p>
+                  </div>
+                  <span className="px-2 py-1 bg-green-500/20 text-green-400 text-xs rounded">
+                    Active
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const ReferralsPage = ({ store }) => {
+  const [referralData, setReferralData] = useState(null);
+  const [stats, setStats] = useState(null);
+
+  useEffect(() => {
+    const loadReferrals = async () => {
+      if (!store.user?.id) return;
+      try {
+        const [refRes, statsRes] = await Promise.all([
+          api.getReferrals(store.user.id),
+          api.getReferralStats(store.user.id),
+        ]);
+        setReferralData(refRes.data);
+        setStats(statsRes.data);
+      } catch (error) {
+        console.error("Error loading referrals:", error);
+      }
+    };
+    loadReferrals();
+  }, [store.user?.id]);
+
+  const levels = {
+    1: 10, 2: 5, 3: 3, 4: 2, 5: 1, 6: 1, 7: 0.5, 8: 0.5, 9: 0.25, 10: 0.25,
+  };
+
+  return (
+    <div className="space-y-6">
+      <h1 className="text-2xl font-bold text-white">Referral Program</h1>
+
+      <div className="grid md:grid-cols-3 gap-4">
+        <StatCard
+          title="Your Referral Code"
+          value={stats?.referral_code || "N/A"}
+          icon={Gift}
+          color="purple"
+        />
+        <StatCard
+          title="Total Referrals"
+          value={stats?.total_referrals || 0}
+          icon={Users}
+          color="blue"
+        />
+        <StatCard
+          title="Total Rewards"
+          value={`$${(stats?.total_reward || 0).toFixed(2)}`}
+          icon={DollarSign}
+          color="green"
+        />
+      </div>
+
+      <div className="grid lg:grid-cols-2 gap-6">
+        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+          <h2 className="text-lg font-medium text-white mb-4">10-Level Commission Structure</h2>
+          <div className="space-y-2">
+            {Object.entries(levels).map(([level, percent]) => (
+              <div
+                key={level}
+                className="flex items-center justify-between p-2 bg-slate-700/50 rounded-lg"
+              >
+                <span className="text-slate-300">Level {level}</span>
+                <span className="text-green-400 font-medium">{percent}%</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+          <h2 className="text-lg font-medium text-white mb-4">Direct Referrals</h2>
+          {referralData?.direct_referrals?.length === 0 ? (
+            <p className="text-slate-400">No referrals yet. Share your code to earn rewards!</p>
+          ) : (
+            <div className="space-y-3">
+              {referralData?.direct_referrals?.map((ref) => (
+                <div
+                  key={ref.id}
+                  className="flex items-center justify-between p-3 bg-slate-700/50 rounded-lg"
+                >
+                  <div>
+                    <p className="text-white font-medium">{ref.username}</p>
+                    <p className="text-slate-400 text-sm">{ref.email}</p>
+                  </div>
+                  <span className="text-green-400 text-sm">
+                    +${((ref.profit || 0) * 0.1).toFixed(2)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const LicensesPage = ({ store }) => {
+  const [licenses, setLicenses] = useState([]);
+  const [validateKey, setValidateKey] = useState("");
+  const [validationResult, setValidationResult] = useState(null);
+
+  useEffect(() => {
+    const loadLicenses = async () => {
+      if (!store.user?.id) return;
+      try {
+        const res = await api.getLicenses(store.user.id);
+        setLicenses(res.data.licenses);
+      } catch (error) {
+        console.error("Error loading licenses:", error);
+      }
+    };
+    loadLicenses();
+  }, [store.user?.id]);
+
+  const createLicense = async (plan, days) => {
+    if (!store.user?.id) {
+      alert("Please create a user first");
+      return;
+    }
+    try {
+      await api.createLicense(store.user.id, plan, days);
+      const res = await api.getLicenses(store.user.id);
+      setLicenses(res.data.licenses);
+      alert("License created successfully!");
+    } catch (error) {
+      console.error("Error creating license:", error);
+    }
+  };
+
+  const validateLicense = async () => {
+    try {
+      const res = await api.validateLicense(validateKey);
+      setValidationResult(res.data);
+    } catch (error) {
+      setValidationResult({ valid: false, error: "Validation failed" });
+    }
+  };
+
+  const plans = [
+    { name: "Basic", days: 30, price: 29 },
+    { name: "Pro", days: 90, price: 79 },
+    { name: "Enterprise", days: 365, price: 249 },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <h1 className="text-2xl font-bold text-white">Licenses</h1>
+
+      <div className="grid md:grid-cols-3 gap-4">
+        {plans.map((plan) => (
+          <div
+            key={plan.name}
+            className="bg-slate-800 rounded-xl p-6 border border-slate-700"
+          >
+            <h3 className="text-xl font-bold text-white mb-2">{plan.name}</h3>
+            <p className="text-3xl font-bold text-blue-400 mb-4">${plan.price}</p>
+            <p className="text-slate-400 mb-4">{plan.days} days access</p>
+            <button
+              onClick={() => createLicense(plan.name.toLowerCase(), plan.days)}
+              className="w-full px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors"
+              data-testid={`buy-${plan.name.toLowerCase()}-btn`}
+            >
+              Get License
+            </button>
+          </div>
+        ))}
+      </div>
+
+      <div className="grid lg:grid-cols-2 gap-6">
+        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+          <h2 className="text-lg font-medium text-white mb-4">Your Licenses</h2>
+          {licenses.length === 0 ? (
+            <p className="text-slate-400">No licenses yet</p>
+          ) : (
+            <div className="space-y-3">
+              {licenses.map((license) => (
+                <div
+                  key={license.id}
+                  className="p-3 bg-slate-700/50 rounded-lg"
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-white font-medium">
+                      {license.plan?.toUpperCase()}
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded text-xs ${
+                        license.active
+                          ? "bg-green-500/20 text-green-400"
+                          : "bg-red-500/20 text-red-400"
+                      }`}
+                    >
+                      {license.active ? "Active" : "Expired"}
+                    </span>
+                  </div>
+                  <p className="text-slate-400 text-xs break-all">
+                    Key: {license.key}
+                  </p>
+                  <p className="text-slate-400 text-xs mt-1">
+                    Expires: {new Date(license.expires_at).toLocaleDateString()}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+          <h2 className="text-lg font-medium text-white mb-4">Validate License</h2>
+          <div className="space-y-4">
+            <input
+              type="text"
+              value={validateKey}
+              onChange={(e) => setValidateKey(e.target.value)}
+              placeholder="Enter license key"
+              className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2"
+              data-testid="validate-key-input"
+            />
+            <button
+              onClick={validateLicense}
+              className="w-full px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors"
+              data-testid="validate-btn"
+            >
+              Validate
+            </button>
+            {validationResult && (
+              <div
+                className={`p-3 rounded-lg ${
+                  validationResult.valid
+                    ? "bg-green-500/20 text-green-400"
+                    : "bg-red-500/20 text-red-400"
+                }`}
+              >
+                {validationResult.valid ? (
+                  <div className="flex items-center gap-2">
+                    <CheckCircle className="w-4 h-4" />
+                    <span>License is valid!</span>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <XCircle className="w-4 h-4" />
+                    <span>{validationResult.error}</span>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const WalletPage = ({ store }) => {
+  const [wallet, setWallet] = useState(null);
+  const [amount, setAmount] = useState("");
+
+  useEffect(() => {
+    const loadWallet = async () => {
+      if (!store.user?.id) return;
+      try {
+        const res = await api.getWallet(store.user.id);
+        setWallet(res.data);
+      } catch (error) {
+        console.error("Error loading wallet:", error);
+      }
+    };
+    loadWallet();
+  }, [store.user?.id]);
+
+  const handleDeposit = async () => {
+    if (!store.user?.id || !amount) return;
+    try {
+      await api.deposit(store.user.id, parseFloat(amount));
+      const res = await api.getWallet(store.user.id);
+      setWallet(res.data);
+      setAmount("");
+      alert("Deposit successful!");
+    } catch (error) {
+      console.error("Error depositing:", error);
+    }
+  };
+
+  const handleWithdraw = async () => {
+    if (!store.user?.id || !amount) return;
+    try {
+      await api.withdraw(store.user.id, parseFloat(amount));
+      const res = await api.getWallet(store.user.id);
+      setWallet(res.data);
+      setAmount("");
+      alert("Withdrawal successful!");
+    } catch (error) {
+      console.error("Error withdrawing:", error);
+      alert("Withdrawal failed - insufficient funds");
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <h1 className="text-2xl font-bold text-white">Wallet</h1>
+
+      <div className="grid md:grid-cols-4 gap-4">
+        <StatCard
+          title="Balance"
+          value={`$${(wallet?.balance || 0).toFixed(2)}`}
+          icon={Wallet}
+          color="blue"
+        />
+        <StatCard
+          title="Profit"
+          value={`$${(wallet?.profit || 0).toFixed(2)}`}
+          icon={TrendingUp}
+          color="green"
+        />
+        <StatCard
+          title="Rewards"
+          value={`$${(wallet?.reward || 0).toFixed(2)}`}
+          icon={Gift}
+          color="purple"
+        />
+        <StatCard
+          title="Total"
+          value={`$${(wallet?.total || 0).toFixed(2)}`}
+          icon={DollarSign}
+          color="yellow"
+        />
+      </div>
+
+      <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+        <h2 className="text-lg font-medium text-white mb-4">Deposit / Withdraw</h2>
+        <div className="flex flex-col sm:flex-row gap-4">
+          <input
+            type="number"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            placeholder="Amount"
+            className="flex-1 bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2"
+            data-testid="wallet-amount-input"
+          />
+          <button
+            onClick={handleDeposit}
+            className="px-6 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors"
+            data-testid="deposit-btn"
+          >
+            Deposit
+          </button>
+          <button
+            onClick={handleWithdraw}
+            className="px-6 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors"
+            data-testid="withdraw-btn"
+          >
+            Withdraw
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const SettingsPage = ({ store }) => {
+  const [mt5Status, setMt5Status] = useState(null);
+  const [newUser, setNewUser] = useState({ username: "", email: "", referredBy: "" });
+  const [users, setUsers] = useState([]);
+
+  useEffect(() => {
+    const loadData = async () => {
+      try {
+        const [mt5Res, usersRes] = await Promise.all([
+          api.getMt5Status(),
+          api.getUsers(),
+        ]);
+        setMt5Status(mt5Res.data);
+        setUsers(usersRes.data.users);
+      } catch (error) {
+        console.error("Error loading settings:", error);
+      }
+    };
+    loadData();
+  }, []);
+
+  const createUser = async () => {
+    if (!newUser.username || !newUser.email) {
+      alert("Please enter username and email");
+      return;
+    }
+    try {
+      const res = await api.createUser(
+        newUser.username,
+        newUser.email,
+        newUser.referredBy || undefined
+      );
+      store.updateState({ user: res.data });
+      setNewUser({ username: "", email: "", referredBy: "" });
+      const usersRes = await api.getUsers();
+      setUsers(usersRes.data.users);
+      alert("User created successfully!");
+    } catch (error) {
+      console.error("Error creating user:", error);
+      alert("Failed to create user - email may already exist");
+    }
+  };
+
+  const selectUser = (user) => {
+    store.updateState({ user });
+    alert(`Switched to user: ${user.username}`);
+  };
+
+  return (
+    <div className="space-y-6">
+      <h1 className="text-2xl font-bold text-white">Settings</h1>
+
+      <div className="grid lg:grid-cols-2 gap-6">
+        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+          <h2 className="text-lg font-medium text-white mb-4">MT5 Status</h2>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-slate-400">Mode</span>
+              <span
+                className={`px-2 py-1 rounded text-xs font-medium ${
+                  mt5Status?.mode === "live"
+                    ? "bg-green-500/20 text-green-400"
+                    : "bg-yellow-500/20 text-yellow-400"
+                }`}
+              >
+                {mt5Status?.mode?.toUpperCase()}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-slate-400">Connected</span>
+              <span
+                className={`${
+                  mt5Status?.connected ? "text-green-400" : "text-red-400"
+                }`}
+              >
+                {mt5Status?.connected ? "Yes" : "No"}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-slate-400">Open Positions</span>
+              <span className="text-white">{mt5Status?.positions?.length || 0}</span>
+            </div>
+          </div>
+          <div className="mt-4 p-3 bg-slate-700/50 rounded-lg">
+            <p className="text-slate-400 text-sm">
+              To switch to live mode, add your MT5 credentials in the backend .env file.
+            </p>
+          </div>
+        </div>
+
+        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+          <h2 className="text-lg font-medium text-white mb-4">Create User</h2>
+          <div className="space-y-3">
+            <input
+              type="text"
+              value={newUser.username}
+              onChange={(e) => setNewUser({ ...newUser, username: e.target.value })}
+              placeholder="Username"
+              className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2"
+              data-testid="new-user-username"
+            />
+            <input
+              type="email"
+              value={newUser.email}
+              onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
+              placeholder="Email"
+              className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2"
+              data-testid="new-user-email"
+            />
+            <input
+              type="text"
+              value={newUser.referredBy}
+              onChange={(e) => setNewUser({ ...newUser, referredBy: e.target.value })}
+              placeholder="Referral Code (optional)"
+              className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2"
+              data-testid="new-user-referral"
+            />
+            <button
+              onClick={createUser}
+              className="w-full px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors"
+              data-testid="create-user-btn"
+            >
+              Create User
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+        <h2 className="text-lg font-medium text-white mb-4">Users</h2>
+        {users.length === 0 ? (
+          <p className="text-slate-400">No users yet. Create one above.</p>
+        ) : (
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {users.map((user) => (
+              <div
+                key={user.id}
+                className={`p-4 rounded-lg border cursor-pointer transition-all ${
+                  store.user?.id === user.id
+                    ? "bg-blue-500/20 border-blue-500"
+                    : "bg-slate-700/50 border-slate-600 hover:border-slate-500"
+                }`}
+                onClick={() => selectUser(user)}
+                data-testid={`user-card-${user.id}`}
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 bg-gradient-to-r from-blue-500 to-purple-500 rounded-full flex items-center justify-center">
+                    <span className="text-white font-medium">
+                      {user.username?.[0]?.toUpperCase()}
+                    </span>
+                  </div>
+                  <div>
+                    <p className="text-white font-medium">{user.username}</p>
+                    <p className="text-slate-400 text-sm">{user.email}</p>
+                  </div>
+                </div>
+                <div className="mt-3 flex items-center justify-between text-sm">
+                  <span className="text-slate-400">Balance</span>
+                  <span className="text-green-400">${user.balance?.toFixed(2)}</span>
+                </div>
+                {user.is_master && (
+                  <span className="mt-2 inline-block px-2 py-0.5 bg-purple-500/20 text-purple-400 text-xs rounded">
+                    Master Trader
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+        <h2 className="text-lg font-medium text-white mb-4">API Configuration</h2>
+        <div className="space-y-3 text-sm">
+          <div className="p-3 bg-slate-700/50 rounded-lg">
+            <p className="text-slate-300 font-medium">Data Source API Keys</p>
+            <p className="text-slate-400 mt-1">
+              Add your API keys in <code className="text-blue-400">backend/.env</code>:
+            </p>
+            <ul className="text-slate-400 mt-2 space-y-1">
+              <li>• TWELVE_DATA_API_KEY</li>
+              <li>• ALPHA_VANTAGE_API_KEY</li>
+            </ul>
+          </div>
+          <div className="p-3 bg-slate-700/50 rounded-lg">
+            <p className="text-slate-300 font-medium">MT5 Credentials</p>
+            <p className="text-slate-400 mt-1">
+              Add your MT5 credentials in <code className="text-blue-400">backend/.env</code>:
+            </p>
+            <ul className="text-slate-400 mt-2 space-y-1">
+              <li>• MT5_SERVER</li>
+              <li>• MT5_LOGIN</li>
+              <li>• MT5_PASSWORD</li>
+              <li>• MT5_MODE=live (to enable live trading)</li>
+            </ul>
+          </div>
+        </div>
+      </div>
     </div>
   );
 };
 
 function App() {
+  const store = useStore();
+  const [activeTab, setActiveTab] = useState("dashboard");
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  const refreshData = useCallback(
+    async (symbol = store.selectedSymbol, source = store.dataSource) => {
+      store.updateState({ loading: true });
+      try {
+        const [statsRes, marketRes, analysisRes, signalsRes, settingsRes] = await Promise.all([
+          api.getDashboardStats(),
+          api.getMarketData(symbol, source),
+          api.getAnalysis(symbol, source),
+          api.getSignals(),
+          api.getSettings(),
+        ]);
+
+        store.updateState({
+          dashboardStats: statsRes.data,
+          candles: marketRes.data.candles,
+          analysis: analysisRes.data.analysis,
+          signals: signalsRes.data.signals,
+          settings: settingsRes.data,
+          loading: false,
+        });
+      } catch (error) {
+        console.error("Error refreshing data:", error);
+        store.updateState({ loading: false, error: error.message });
+      }
+    },
+    [store]
+  );
+
+  useEffect(() => {
+    refreshData();
+    const interval = setInterval(() => refreshData(), 30000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const renderPage = () => {
+    switch (activeTab) {
+      case "dashboard":
+        return <DashboardPage store={store} refreshData={refreshData} />;
+      case "signals":
+        return <SignalsPage store={store} refreshData={refreshData} />;
+      case "trades":
+        return <TradesPage store={store} />;
+      case "copytrade":
+        return <CopyTradePage store={store} />;
+      case "referrals":
+        return <ReferralsPage store={store} />;
+      case "licenses":
+        return <LicensesPage store={store} />;
+      case "wallet":
+        return <WalletPage store={store} />;
+      case "settings":
+        return <SettingsPage store={store} />;
+      default:
+        return <DashboardPage store={store} refreshData={refreshData} />;
+    }
+  };
+
   return (
-    <div className="App">
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Home />}>
-            <Route index element={<Home />} />
-          </Route>
-        </Routes>
-      </BrowserRouter>
+    <div className="min-h-screen bg-slate-950 flex">
+      <Sidebar
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        sidebarOpen={sidebarOpen}
+        setSidebarOpen={setSidebarOpen}
+      />
+      <div className="flex-1 flex flex-col min-w-0">
+        <Header
+          user={store.user}
+          settings={store.settings}
+          setSidebarOpen={setSidebarOpen}
+        />
+        <main className="flex-1 p-4 md:p-6 overflow-auto">
+          {renderPage()}
+        </main>
+      </div>
     </div>
   );
 }
