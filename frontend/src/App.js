@@ -29,10 +29,33 @@ import {
   Clock,
   ArrowUpRight,
   ArrowDownRight,
+  LogOut,
+  LogIn,
+  UserPlus,
+  Lock,
+  CreditCard,
+  Download,
+  Upload,
+  Link,
+  Unlink,
 } from "lucide-react";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
+
+// Get stored auth token
+const getToken = () => localStorage.getItem("dealpha_token");
+const setToken = (token) => localStorage.setItem("dealpha_token", token);
+const removeToken = () => localStorage.removeItem("dealpha_token");
+
+// Axios interceptor for auth
+axios.interceptors.request.use((config) => {
+  const token = getToken();
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
 
 // Zustand-like simple state
 const useStore = () => {
@@ -48,6 +71,8 @@ const useStore = () => {
     dataSource: "mock",
     loading: false,
     error: null,
+    isAuthenticated: false,
+    isAdmin: false,
   });
 
   const updateState = (updates) => setState((prev) => ({ ...prev, ...updates }));
