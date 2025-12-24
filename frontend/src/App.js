@@ -289,6 +289,16 @@ const Header = ({ user, settings, setSidebarOpen, onLogout }) => (
               </p>
             </div>
           </div>
+            {onLogout && (
+              <button
+                onClick={onLogout}
+                className="p-2 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition-colors"
+                title="Logout"
+              >
+                <LogOut className="w-5 h-5" />
+              </button>
+            )}
+          </div>
         )}
       </div>
     </div>
