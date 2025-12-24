@@ -163,6 +163,12 @@ const api = {
   adminGetLandingPage: () => axios.get(`${API}/admin/landing-page`),
   adminUpdateLandingPage: (params) => axios.put(`${API}/admin/landing-page`, null, { params }),
   getPublicStats: () => axios.get(`${API}/public/stats`),
+  // Ranking System
+  getUserRanking: (userId) => axios.get(`${API}/ranking/${userId}`),
+  claimTierReward: (userId) => axios.post(`${API}/ranking/${userId}/claim-reward`),
+  getRankingLeaderboard: (limit = 20) => axios.get(`${API}/ranking/leaderboard/top?limit=${limit}`),
+  adminGetRankingSettings: () => axios.get(`${API}/admin/ranking-settings`),
+  adminUpdateRankingSettings: (params) => axios.put(`${API}/admin/ranking-settings`, null, { params }),
   // Crypto Payments
   getPaymentAddresses: () => axios.get(`${API}/payments/addresses`),
   createDeposit: (amount, currency, network, txHash) =>
