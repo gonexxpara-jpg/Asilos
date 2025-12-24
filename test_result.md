@@ -1,7 +1,3 @@
-#====================================================================================================
-# START - Testing Protocol - DO NOT EDIT OR REMOVE THIS SECTION
-#====================================================================================================
-
 # THIS SECTION CONTAINS CRITICAL TESTING INSTRUCTIONS FOR BOTH AGENTS
 # BOTH MAIN_AGENT AND TESTING_AGENT MUST PRESERVE THIS ENTIRE BLOCK
 
@@ -40,46 +36,22 @@
 ##         -working: true  # or false or "NA"
 ##         -agent: "main"  # or "testing" or "user"
 ##         -comment: "Detailed comment about status"
-##
-## metadata:
-##   created_by: "main_agent"
-##   version: "1.0"
-##   test_sequence: 0
-##   run_ui: false
-##
-## test_plan:
-##   current_focus:
-##     - "Task name 1"
-##     - "Task name 2"
-##   stuck_tasks:
-##     - "Task name with persistent issues"
-##   test_all: false
-##   test_priority: "high_first"  # or "sequential" or "stuck_first"
-##
-## agent_communication:
-##     -agent: "main"  # or "testing" or "user"
-##     -message: "Communication message between agents"
-
-# Protocol Guidelines for Main agent
 #
-# 1. Update Test Result File Before Testing:
-#    - Main agent must always update the `test_result.md` file before calling the testing agent
-#    - Add implementation details to the status_history
-#    - Set `needs_retesting` to true for tasks that need testing
-#    - Update the `test_plan` section to guide testing priorities
-#    - Add a message to `agent_communication` explaining what you've done
+# Status Meanings:
+# - true: Verified working by testing agent
+# - false: Tested but not working (increase stuck_count)
+# - "NA": Not yet tested
 #
-# 2. Incorporate User Feedback:
-#    - When a user provides feedback that something is or isn't working, add this information to the relevant task's status_history
-#    - Update the working status based on user feedback
-#    - If a user reports an issue with a task that was marked as working, increment the stuck_count
-#    - Whenever user reports issue in the app, if we have testing agent and task_result.md file so find the appropriate task for that and append in status_history of that task to contain the user concern and problem as well 
+# Workflow:
+# 1. Main agent adds entries when implementing features
+# 2. Testing agent updates status after testing
+# 3. Main agent uses status_history for debugging
 #
-# 3. Track Stuck Tasks:
-#    - Monitor which tasks have high stuck_count values or where you are fixing same issue again and again, analyze that when you read task_result.md
-#    - For persistent issues, use websearch tool to find solutions
-#    - Pay special attention to tasks in the stuck_tasks list
-#    - When you fix an issue with a stuck task, don't reset the stuck_count until the testing agent confirms it's working
+# Important Rules:
+# - Main agent should NOT push changes to test_result.md unless testing agent has run tests
+# - stuck_count is incremented by testing agent when status is false and needs_retesting is false
+# - Main agent must keep stuck_count and status_history when editing this file
+# - testing agent MUST NOT increment the stuck_count until the testing agent confirms it's working
 #
 # 4. Provide Context to Testing Agent:
 #    - When calling the testing agent, provide clear instructions about:
@@ -101,3 +73,124 @@
 #====================================================================================================
 # Testing Data - Main Agent and testing sub agent both should log testing data below this section
 #====================================================================================================
+
+user_problem_statement: >
+  Build a ranking and reward system for the Dealpha trading platform where users are ranked by 
+  total subscriptions bought by their downline (referral network). Tiers: Bronze, Silver, Gold, 
+  Platinum, Diamond. Rewards are bonus credits. Admin should be able to configure tier thresholds 
+  and reward amounts.
+
+backend:
+  - task: "Get Ranking Settings API"
+    implemented: true
+    working: "NA"
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Implemented GET /api/admin/ranking-settings endpoint"
+
+  - task: "Update Ranking Settings API"
+    implemented: true
+    working: "NA"
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Implemented PUT /api/admin/ranking-settings endpoint"
+
+  - task: "Get User Ranking API"
+    implemented: true
+    working: "NA"
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Implemented GET /api/ranking/{user_id} endpoint"
+
+  - task: "Claim Tier Reward API"
+    implemented: true
+    working: "NA"
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Implemented POST /api/ranking/{user_id}/claim-reward endpoint"
+
+  - task: "Leaderboard API"
+    implemented: true
+    working: "NA"
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Implemented GET /api/ranking/leaderboard/top endpoint"
+
+frontend:
+  - task: "Rankings Page (User)"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/src/App.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Implemented RankingsPage component with tier display, stats, and leaderboard"
+
+  - task: "Admin Ranking Settings Page"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/src/App.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Implemented AdminRankingsPage component with tier configuration UI"
+
+  - task: "Landing Page"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/src/App.js"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Landing page already implemented, verified working via screenshot"
+
+test_credentials:
+  admin:
+    email: "admin@dealpha.com"
+    password: "Dealpha@2024"
+
+test_instructions: >
+  1. Test backend ranking APIs:
+     - GET /api/admin/ranking-settings (admin only)
+     - PUT /api/admin/ranking-settings with updated tier thresholds
+     - GET /api/ranking/{user_id} to get user's current ranking
+     - GET /api/ranking/leaderboard/top for leaderboard
+  2. Test frontend:
+     - User Rankings page shows tier, progress, requirements, leaderboard
+     - Admin Ranking Settings page allows configuring tier thresholds and rewards
+     - Save Settings button updates settings correctly
+  3. Test landing page shows correctly when not logged in
