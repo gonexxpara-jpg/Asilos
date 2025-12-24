@@ -449,6 +449,41 @@ const AnalysisPanel = ({ analysis }) => {
             {analysis.fvg?.type || "None"}
           </span>
         </div>
+        
+        {/* CRT Displacement */}
+        <div className="flex items-center justify-between">
+          <span className="text-slate-400">CRT Displacement</span>
+          <span
+            className={`text-sm ${
+              analysis.crt?.direction === "BULLISH"
+                ? "text-green-400"
+                : analysis.crt?.direction === "BEARISH"
+                ? "text-red-400"
+                : "text-slate-400"
+            }`}
+          >
+            {analysis.crt ? `${analysis.crt.direction} (${analysis.crt.multiplier}x)` : "None"}
+          </span>
+        </div>
+        
+        {/* Time-Based Structure */}
+        <div className="flex items-center justify-between">
+          <span className="text-slate-400">TBS Confirmed</span>
+          <span className={analysis.tbs ? "text-green-400" : "text-slate-400"}>
+            {analysis.tbs ? "✓ Yes" : "✗ No"}
+          </span>
+        </div>
+        
+        {/* Confirmation Type */}
+        {analysis.confirmation && (
+          <div className="flex items-center justify-between">
+            <span className="text-slate-400">Confirmation</span>
+            <span className="px-2 py-0.5 bg-purple-500/20 text-purple-400 text-xs rounded font-mono">
+              {analysis.confirmation}
+            </span>
+          </div>
+        )}
+        
         <div className="border-t border-slate-700 pt-3 mt-3">
           <div className="flex items-center justify-between">
             <span className="text-slate-400">AI Score</span>
