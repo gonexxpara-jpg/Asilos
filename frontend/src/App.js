@@ -81,6 +81,16 @@ const useStore = () => {
 
 // API Functions
 const api = {
+  // Auth
+  signup: (username, email, password, referredBy) =>
+    axios.post(`${API}/auth/signup?username=${username}&email=${email}&password=${password}${referredBy ? `&referred_by=${referredBy}` : ""}`),
+  login: (email, password) =>
+    axios.post(`${API}/auth/login?email=${email}&password=${password}`),
+  getMe: () => axios.get(`${API}/auth/me`),
+  changePassword: (oldPassword, newPassword) =>
+    axios.put(`${API}/auth/password?old_password=${oldPassword}&new_password=${newPassword}`),
+  
+  // Dashboard
   getDashboardStats: () => axios.get(`${API}/dashboard/stats`),
   getMarketData: (symbol, source) =>
     axios.get(`${API}/market-data/${symbol}?source=${source}&count=100`),
