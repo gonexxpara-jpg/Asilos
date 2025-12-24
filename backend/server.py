@@ -715,24 +715,51 @@ async def quick_analysis(symbol: str, source: str = "yahoo"):
     account = {"balance": 10000, "start_balance": 10000}
     decision = trade_decision_engine(candles, account, symbol, current_hour)
     
-    rr = 3.0 if stop_loss and take_profit else 0
-    ai_score = ai_confirm(structure, liquidity, rr)
+    if signal_data:
+        return {
+            "symbol": symbol,
+            "candles": candles[-10:],
+            "analysis": {
+                "structure": signal_data["structure"],
+                "liquidity": signal_data["liquidity"],
+                "order_block": signal_data["order_block"],
+                "fvg": signal_data["fvg"],
+                "crt": signal_data["crt"],
+                "tbs": signal_data["tbs"],
+                "ai_score": signal_data["ai_score"],
+                "signal": signal_data["direction"] if signal_data["ai_score"] >= 70 else None,
+                "entry": signal_data["entry"],
+                "stop_loss": signal_data["stop_loss"],
+                "take_profit": signal_data["take_profit"],
+                "risk_reward": signal_data["rr"],
+                "confirmation": signal_data["confirmation"]
+            },
+            "decision": decision,
+            "kill_zone": kill_zone(current_hour),
+            "current_hour": current_hour
+        }
     
     return {
         "symbol": symbol,
         "candles": candles[-10:],
         "analysis": {
-            "structure": structure,
-            "liquidity": liquidity,
-            "order_block": order_block,
-            "fvg": fvg,
-            "ai_score": ai_score,
-            "signal": direction if ai_score >= 80 else None,
-            "entry": entry if direction else None,
-            "stop_loss": stop_loss,
-            "take_profit": take_profit,
-            "risk_reward": rr if direction else None
-        }
+            "structure": "NEUTRAL",
+            "liquidity": None,
+            "order_block": None,
+            "fvg": None,
+            "crt": None,
+            "tbs": False,
+            "ai_score": 0,
+            "signal": None,
+            "entry": None,
+            "stop_loss": None,
+            "take_profit": None,
+            "risk_reward": None,
+            "confirmation": None
+        },
+        "decision": decision,
+        "kill_zone": kill_zone(current_hour),
+        "current_hour": current_hour
     }
 
 # Signal Endpoints
