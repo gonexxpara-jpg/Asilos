@@ -755,17 +755,94 @@ const TradeCard = ({ trade, onClose }) => (
   </div>
 );
 
+// Beautiful Stat Card with Gradient
+const GradientStatCard = ({ title, value, icon: Icon, gradient, trend, subtitle }) => (
+  <div className={`relative overflow-hidden rounded-2xl p-5 ${gradient}`}>
+    <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full -translate-y-16 translate-x-16" />
+    <div className="absolute bottom-0 left-0 w-24 h-24 bg-white/5 rounded-full translate-y-12 -translate-x-12" />
+    <div className="relative">
+      <div className="flex items-center justify-between mb-3">
+        <div className={`p-2.5 rounded-xl bg-white/20 backdrop-blur-sm`}>
+          <Icon className="w-5 h-5 text-white" />
+        </div>
+        {trend !== undefined && (
+          <div className={`flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ${
+            trend >= 0 ? "bg-green-500/30 text-green-200" : "bg-red-500/30 text-red-200"
+          }`}>
+            {trend >= 0 ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />}
+            {Math.abs(trend)}%
+          </div>
+        )}
+      </div>
+      <p className="text-white/70 text-sm mb-1">{title}</p>
+      <p className="text-2xl font-bold text-white">{value}</p>
+      {subtitle && <p className="text-white/50 text-xs mt-1">{subtitle}</p>}
+    </div>
+  </div>
+);
+
+// Circular Progress Indicator
+const CircularProgress = ({ value, max, label, color }) => {
+  const percentage = Math.min((value / max) * 100, 100);
+  const circumference = 2 * Math.PI * 40;
+  const strokeDashoffset = circumference - (percentage / 100) * circumference;
+  
+  return (
+    <div className="flex flex-col items-center">
+      <div className="relative w-24 h-24">
+        <svg className="w-24 h-24 transform -rotate-90">
+          <circle
+            cx="48"
+            cy="48"
+            r="40"
+            stroke="currentColor"
+            strokeWidth="8"
+            fill="none"
+            className="text-slate-700"
+          />
+          <circle
+            cx="48"
+            cy="48"
+            r="40"
+            stroke={color}
+            strokeWidth="8"
+            fill="none"
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            strokeDashoffset={strokeDashoffset}
+            className="transition-all duration-1000"
+          />
+        </svg>
+        <div className="absolute inset-0 flex items-center justify-center">
+          <span className="text-xl font-bold text-white">{value}%</span>
+        </div>
+      </div>
+      <span className="text-slate-400 text-sm mt-2">{label}</span>
+    </div>
+  );
+};
+
 // Pages
 const DashboardPage = ({ store, refreshData }) => {
-  const { dashboardStats, candles, analysis, selectedSymbol, dataSource, loading } = store;
+  const { dashboardStats, candles, analysis, selectedSymbol, dataSource, loading, user } = store;
 
   const symbols = ["EURUSD", "GBPUSD", "USDJPY", "XAUUSD", "BTCUSD", "AAPL", "MSFT", "SPY"];
   const sources = ["mock", "yahoo", "twelvedata", "alphavantage"];
 
+  const totalBalance = (user?.balance || 0) + (user?.profit || 0) + (user?.reward || 0);
+  const profitPercent = user?.balance > 0 ? ((user?.profit || 0) / user?.balance * 100).toFixed(1) : 0;
+
   return (
     <div className="space-y-6">
+      {/* Welcome Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <h1 className="text-2xl font-bold text-white">Dashboard</h1>
+        <div>
+          <h1 className="text-2xl font-bold text-white flex items-center gap-2">
+            <Sparkles className="w-6 h-6 text-yellow-400" />
+            Welcome back, {user?.username || "Trader"}!
+          </h1>
+          <p className="text-slate-400 mt-1">Here's your trading overview</p>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <select
             value={selectedSymbol}
