@@ -2375,8 +2375,13 @@ function App() {
   }, []);
 
   // Show login/signup if not authenticated
+  const [showLanding, setShowLanding] = useState(true);
+  
   if (!store.isAuthenticated) {
-    return <AuthPage store={store} />;
+    if (showLanding) {
+      return <LandingPage onGetStarted={() => setShowLanding(false)} />;
+    }
+    return <AuthPage store={store} onBackToLanding={() => setShowLanding(true)} />;
   }
 
   return (
