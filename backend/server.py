@@ -179,19 +179,197 @@ def detect_fvg(candles: List[dict]) -> Optional[Dict]:
         return {"type": "BEARISH", "top": a["low"], "bottom": c["high"]}
     return None
 
-def ai_confirm(structure: str, liquidity: Optional[str], rr: float) -> int:
-    """Rule-based AI confirmation scoring"""
+def crt_displacement(candles: List[dict], lookback: int = 5, multiplier: float = 1.5) -> Optional[Dict]:
+    """
+    Detects institutional displacement candle (CRT)
+    A displacement candle has significantly larger range than average
+    """
+    if len(candles) < lookback + 1:
+        return None
+    
+    # Calculate average range of previous candles
+    ranges = [abs(c["high"] - c["low"]) for c in candles[-lookback-1:-1]]
+    avg_range = sum(ranges) / len(ranges) if ranges else 0
+    
+    if avg_range == 0:
+        return None
+    
+    last = candles[-1]
+    last_range = abs(last["high"] - last["low"])
+    
+    # Check if last candle range is significantly larger
+    if last_range >= avg_range * multiplier:
+        return {
+            "direction": "BULLISH" if last["close"] > last["open"] else "BEARISH",
+            "range": round(last_range, 5),
+            "avg_range": round(avg_range, 5),
+            "multiplier": round(last_range / avg_range, 2)
+        }
+    return None
+
+def time_based_structure(candles: List[dict], min_minutes: int = 15) -> bool:
+    """
+    Confirms structure only if enough time has passed between candles
+    This helps filter out noise and confirms institutional moves
+    """
+    if len(candles) < 2:
+        return False
+    
+    try:
+        # Try parsing ISO format timestamps
+        t1_str = candles[-1].get("timestamp", "")
+        t2_str = candles[-2].get("timestamp", "")
+        
+        if t1_str and t2_str:
+            # Handle ISO format
+            t1 = datetime.fromisoformat(t1_str.replace("Z", "+00:00"))
+            t2 = datetime.fromisoformat(t2_str.replace("Z", "+00:00"))
+            delta = (t1 - t2).total_seconds() / 60
+            return delta >= min_minutes
+    except:
+        pass
+    
+    # Default to True if we can't parse timestamps (assume valid timeframe)
+    return True
+
+def ai_confirm(structure: str, liquidity: Optional[str], rr: float, crt: Optional[Dict] = None, tbs: bool = False) -> int:
+    """
+    Enhanced rule-based AI confirmation scoring
+    Now includes CRT and TBS confirmations
+    """
     score = 0
+    
+    # Structure confirmation (30 points)
     if structure in ["BOS_UP", "BOS_DOWN"]:
         score += 30
+    elif structure == "CHoCH":
+        score += 15
+    
+    # Liquidity sweep confirmation (25 points)
     if liquidity:
-        score += 30
+        score += 25
+    
+    # Risk-Reward ratio (15 points)
     if rr >= 3:
-        score += 20
+        score += 15
     elif rr >= 2:
         score += 10
-    score += 20  # HTF bias placeholder
-    return score
+    elif rr >= 1.5:
+        score += 5
+    
+    # CRT Displacement confirmation (15 points)
+    if crt:
+        score += 15
+        # Extra points for strong displacement
+        if crt.get("multiplier", 0) >= 2:
+            score += 5
+    
+    # Time-Based Structure confirmation (10 points)
+    if tbs:
+        score += 10
+    
+    return min(score, 100)  # Cap at 100
+
+def generate_trade_signal_advanced(candles: List[dict]) -> Optional[Dict]:
+    """
+    Advanced SMC signal generation with CRT+TBS confirmation
+    Flow: SMC Scanner → CRT → TBS → AI Filter → Signal
+    """
+    structure = detect_structure(candles)
+    liquidity = liquidity_sweep(candles)
+    ob = detect_order_block(candles)
+    fvg = detect_fvg(candles)
+    crt = crt_displacement(candles)
+    tbs = time_based_structure(candles)
+    
+    # Determine direction based on liquidity sweep
+    if liquidity == "SELL_SIDE":
+        direction = "BUY"
+    elif liquidity == "BUY_SIDE":
+        direction = "SELL"
+    elif structure == "BOS_UP":
+        direction = "BUY"
+    elif structure == "BOS_DOWN":
+        direction = "SELL"
+    else:
+        direction = None
+    
+    # Calculate entry/exit based on order block
+    last_candle = candles[-1]
+    entry = last_candle["close"]
+    
+    if direction == "BUY":
+        stop_loss = last_candle["low"] - (last_candle["high"] - last_candle["low"]) * 0.5
+        take_profit = entry + (entry - stop_loss) * 3
+    elif direction == "SELL":
+        stop_loss = last_candle["high"] + (last_candle["high"] - last_candle["low"]) * 0.5
+        take_profit = entry - (stop_loss - entry) * 3
+    else:
+        return None
+    
+    rr = abs(take_profit - entry) / abs(entry - stop_loss) if stop_loss != entry else 0
+    
+    # AI confirmation with all factors
+    ai_score = ai_confirm(structure, liquidity, rr, crt, tbs)
+    
+    # Determine confirmation type
+    confirmations = []
+    if crt:
+        confirmations.append("CRT")
+    if tbs:
+        confirmations.append("TBS")
+    if liquidity:
+        confirmations.append("LIQ")
+    if ob:
+        confirmations.append("OB")
+    if fvg:
+        confirmations.append("FVG")
+    
+    confirmation_str = "+".join(confirmations) if confirmations else "SMC"
+    
+    return {
+        "direction": direction,
+        "structure": structure,
+        "liquidity": liquidity,
+        "order_block": ob,
+        "fvg": fvg,
+        "crt": crt,
+        "tbs": tbs,
+        "entry": entry,
+        "stop_loss": stop_loss,
+        "take_profit": take_profit,
+        "rr": round(rr, 2),
+        "ai_score": ai_score,
+        "confirmation": confirmation_str
+    }
+
+def trade_decision_engine(candles: List[dict], account: Dict, symbol: str, hour: int) -> Optional[Dict]:
+    """
+    Trade Decision Engine with Risk Filters
+    Flow: Entry Blockers → Strategy Check → Signal
+    """
+    # ENTRY BLOCKERS
+    
+    # 1. Kill Zone check
+    if not kill_zone(hour):
+        return {"blocked": True, "reason": "Outside kill zone", "hour": hour}
+    
+    # 2. Drawdown Guard
+    start_balance = account.get("start_balance", account.get("balance", 10000))
+    current_balance = account.get("balance", 10000)
+    if not drawdown_guard(start_balance, current_balance):
+        return {"blocked": True, "reason": "Max drawdown reached"}
+    
+    # STRATEGY CHECK
+    signal = generate_trade_signal_advanced(candles)
+    if not signal:
+        return {"blocked": True, "reason": "No valid signal"}
+    
+    # AI Score threshold
+    if signal["ai_score"] < 70:
+        return {"blocked": True, "reason": f"AI score too low: {signal['ai_score']}"}
+    
+    return signal
 
 def position_size(balance: float, risk_pct: float, stop_pips: float, pip_value: float = 10) -> float:
     """Calculate position size based on risk"""
