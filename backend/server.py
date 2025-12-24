@@ -651,50 +651,50 @@ async def get_market_data(
 # Analysis Endpoints
 @api_router.post("/analysis")
 async def analyze_market(candles: List[Candle]):
-    """Perform SMC analysis on candle data"""
+    """Perform SMC analysis on candle data with CRT+TBS"""
     candle_dicts = [c.model_dump() for c in candles]
     
+    # Use advanced signal generation
+    signal_data = generate_trade_signal_advanced(candle_dicts)
+    
+    if signal_data:
+        return MarketAnalysis(
+            structure=signal_data["structure"],
+            liquidity=signal_data["liquidity"],
+            order_block=signal_data["order_block"],
+            fvg=signal_data["fvg"],
+            crt=signal_data["crt"],
+            tbs=signal_data["tbs"],
+            ai_score=signal_data["ai_score"],
+            signal=signal_data["direction"] if signal_data["ai_score"] >= 70 else None,
+            entry=signal_data["entry"],
+            stop_loss=signal_data["stop_loss"],
+            take_profit=signal_data["take_profit"],
+            risk_reward=signal_data["rr"],
+            confirmation=signal_data["confirmation"]
+        )
+    
+    # Fallback basic analysis
     structure = detect_structure(candle_dicts)
-    liquidity = liquidity_sweep(candle_dicts)
-    order_block = detect_order_block(candle_dicts)
-    fvg = detect_fvg(candle_dicts)
-    
-    # Calculate potential entry/exit
-    last_candle = candle_dicts[-1]
-    entry = last_candle["close"]
-    
-    if structure == "BOS_UP" or (liquidity == "SELL_SIDE"):
-        direction = "BUY"
-        stop_loss = last_candle["low"] - (last_candle["high"] - last_candle["low"]) * 0.5
-        take_profit = entry + (entry - stop_loss) * 3
-    elif structure == "BOS_DOWN" or (liquidity == "BUY_SIDE"):
-        direction = "SELL"
-        stop_loss = last_candle["high"] + (last_candle["high"] - last_candle["low"]) * 0.5
-        take_profit = entry - (stop_loss - entry) * 3
-    else:
-        direction = None
-        stop_loss = None
-        take_profit = None
-    
-    rr = 3.0 if stop_loss and take_profit else 0
-    ai_score = ai_confirm(structure, liquidity, rr)
-    
     return MarketAnalysis(
         structure=structure,
-        liquidity=liquidity,
-        order_block=order_block,
-        fvg=fvg,
-        ai_score=ai_score,
-        signal=direction if ai_score >= 80 else None,
-        entry=entry if direction else None,
-        stop_loss=stop_loss,
-        take_profit=take_profit,
-        risk_reward=rr if direction else None
+        liquidity=None,
+        order_block=None,
+        fvg=None,
+        crt=None,
+        tbs=False,
+        ai_score=0,
+        signal=None,
+        entry=None,
+        stop_loss=None,
+        take_profit=None,
+        risk_reward=None,
+        confirmation=None
     )
 
 @api_router.get("/analysis/{symbol}")
 async def quick_analysis(symbol: str, source: str = "yahoo"):
-    """Quick analysis for a symbol"""
+    """Quick analysis for a symbol with CRT+TBS confirmation"""
     if source == "yahoo":
         candles = await fetch_yahoo_data(symbol)
     elif source == "twelvedata":
@@ -707,26 +707,13 @@ async def quick_analysis(symbol: str, source: str = "yahoo"):
     if not candles:
         candles = generate_mock_candles(symbol)
     
-    structure = detect_structure(candles)
-    liquidity = liquidity_sweep(candles)
-    order_block = detect_order_block(candles)
-    fvg = detect_fvg(candles)
+    # Use advanced signal generation
+    signal_data = generate_trade_signal_advanced(candles)
     
-    last_candle = candles[-1]
-    entry = last_candle["close"]
-    
-    if structure == "BOS_UP" or (liquidity == "SELL_SIDE"):
-        direction = "BUY"
-        stop_loss = last_candle["low"] - (last_candle["high"] - last_candle["low"]) * 0.5
-        take_profit = entry + (entry - stop_loss) * 3
-    elif structure == "BOS_DOWN" or (liquidity == "BUY_SIDE"):
-        direction = "SELL"
-        stop_loss = last_candle["high"] + (last_candle["high"] - last_candle["low"]) * 0.5
-        take_profit = entry - (stop_loss - entry) * 3
-    else:
-        direction = None
-        stop_loss = None
-        take_profit = None
+    # Also get decision engine result
+    current_hour = datetime.now(timezone.utc).hour
+    account = {"balance": 10000, "start_balance": 10000}
+    decision = trade_decision_engine(candles, account, symbol, current_hour)
     
     rr = 3.0 if stop_loss and take_profit else 0
     ai_score = ai_confirm(structure, liquidity, rr)
