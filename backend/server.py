@@ -170,14 +170,63 @@ class User(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     username: str
     email: str
+    password_hash: str = ""
     balance: float = 10000.0
     profit: float = 0.0
     reward: float = 0.0
     referral_code: str = Field(default_factory=lambda: str(uuid.uuid4())[:8].upper())
     referred_by: Optional[str] = None
     is_master: bool = False
+    is_admin: bool = False
     active: bool = True
+    # MT5 Settings
+    mt5_server: Optional[str] = None
+    mt5_login: Optional[str] = None
+    mt5_password: Optional[str] = None
+    mt5_connected: bool = False
+    # Withdrawal Settings
+    withdrawal_wallet: Optional[str] = None
+    withdrawal_network: str = "TRC20"
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class CryptoPayment(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    user_id: str
+    amount: float
+    currency: str = "USDT"
+    network: str = "TRC20"
+    tx_hash: Optional[str] = None
+    status: str = "pending"  # pending, confirmed, failed
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class WithdrawalRequest(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    user_id: str
+    amount: float
+    currency: str = "USDT"
+    wallet_address: str
+    network: str = "TRC20"
+    status: str = "pending"  # pending, approved, rejected, completed
+    admin_note: Optional[str] = None
+    tx_hash: Optional[str] = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    processed_at: Optional[datetime] = None
+
+class PlatformSettings(BaseModel):
+    id: str = "platform_settings"
+    # Crypto Wallet Addresses
+    usdt_trc20_address: str = ""
+    usdt_erc20_address: str = ""
+    btc_address: str = ""
+    eth_address: str = ""
+    # Withdrawal Settings
+    min_withdrawal: float = 10.0
+    withdrawal_fee_percent: float = 1.0
+    withdrawal_fee_fixed: float = 1.0
+    auto_approve_below: float = 100.0
+    # MT5 Default Settings
+    default_mt5_server: str = ""
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class License(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
