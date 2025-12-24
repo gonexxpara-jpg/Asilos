@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI, APIRouter, HTTPException, Query
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -6,10 +6,11 @@ import os
 import logging
 from pathlib import Path
 from pydantic import BaseModel, Field, ConfigDict
-from typing import List
+from typing import List, Optional, Dict, Any
 import uuid
-from datetime import datetime, timezone
-
+from datetime import datetime, timezone, timedelta
+import httpx
+import json
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -19,52 +20,988 @@ mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
-# Create the main app without a prefix
-app = FastAPI()
+# Create the main app
+app = FastAPI(title="Smart Trading Platform API")
 
 # Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
 
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
 
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
-    
+# ============ PYDANTIC MODELS ============
+
+class Candle(BaseModel):
+    timestamp: str
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: float = 0
+
+class MarketAnalysis(BaseModel):
+    structure: str
+    liquidity: Optional[str]
+    order_block: Optional[Dict]
+    fvg: Optional[Dict]
+    ai_score: int
+    signal: Optional[str]
+    entry: Optional[float]
+    stop_loss: Optional[float]
+    take_profit: Optional[float]
+    risk_reward: Optional[float]
+
+class TradeSignal(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
+    symbol: str
+    direction: str
+    entry: float
+    stop_loss: float
+    take_profit: float
+    ai_score: int
+    structure: str
+    liquidity: Optional[str]
+    risk_reward: float
+    lot_size: float
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    status: str = "pending"
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
+class User(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    username: str
+    email: str
+    balance: float = 10000.0
+    profit: float = 0.0
+    reward: float = 0.0
+    referral_code: str = Field(default_factory=lambda: str(uuid.uuid4())[:8].upper())
+    referred_by: Optional[str] = None
+    is_master: bool = False
+    active: bool = True
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
-# Add your routes to the router instead of directly to app
+class License(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    key: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    user_id: str
+    plan: str
+    days: int
+    expires_at: datetime
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    active: bool = True
+
+class CopyTradeFollow(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    follower_id: str
+    master_id: str
+    ratio: float = 1.0
+    active: bool = True
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class Trade(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    user_id: str
+    symbol: str
+    direction: str
+    lot_size: float
+    entry_price: float
+    stop_loss: float
+    take_profit: float
+    current_price: Optional[float] = None
+    pnl: float = 0.0
+    status: str = "open"
+    is_copy: bool = False
+    master_trade_id: Optional[str] = None
+    opened_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    closed_at: Optional[datetime] = None
+
+class Settings(BaseModel):
+    mt5_mode: str = "mock"
+    data_source: str = "yahoo"
+    max_drawdown: float = 3.0
+    risk_percent: float = 1.0
+    max_spread_pips: float = 3.0
+
+# ============ SMC TRADING LOGIC ============
+
+def detect_structure(candles: List[dict]) -> str:
+    """Detect market structure - BOS or CHoCH"""
+    if len(candles) < 4:
+        return "NEUTRAL"
+    if candles[-1]["high"] > candles[-3]["high"]:
+        return "BOS_UP"
+    if candles[-1]["low"] < candles[-3]["low"]:
+        return "BOS_DOWN"
+    return "CHoCH"
+
+def liquidity_sweep(candles: List[dict]) -> Optional[str]:
+    """Detect liquidity sweep"""
+    if len(candles) < 2:
+        return None
+    last = candles[-1]
+    highs = max(c["high"] for c in candles[:-1])
+    lows = min(c["low"] for c in candles[:-1])
+    
+    if last["high"] > highs and last["close"] < last["high"]:
+        return "BUY_SIDE"
+    if last["low"] < lows and last["close"] > last["low"]:
+        return "SELL_SIDE"
+    return None
+
+def detect_order_block(candles: List[dict]) -> Optional[Dict]:
+    """Detect order blocks"""
+    if len(candles) < 3:
+        return None
+    for c in reversed(candles[:-2]):
+        if c["close"] > c["open"]:
+            return {"type": "BULLISH", "low": c["low"], "high": c["high"]}
+        if c["close"] < c["open"]:
+            return {"type": "BEARISH", "low": c["low"], "high": c["high"]}
+    return None
+
+def detect_fvg(candles: List[dict]) -> Optional[Dict]:
+    """Detect Fair Value Gap"""
+    if len(candles) < 3:
+        return None
+    a, b, c = candles[-3], candles[-2], candles[-1]
+    if a["high"] < c["low"]:
+        return {"type": "BULLISH", "top": c["low"], "bottom": a["high"]}
+    if a["low"] > c["high"]:
+        return {"type": "BEARISH", "top": a["low"], "bottom": c["high"]}
+    return None
+
+def ai_confirm(structure: str, liquidity: Optional[str], rr: float) -> int:
+    """Rule-based AI confirmation scoring"""
+    score = 0
+    if structure in ["BOS_UP", "BOS_DOWN"]:
+        score += 30
+    if liquidity:
+        score += 30
+    if rr >= 3:
+        score += 20
+    elif rr >= 2:
+        score += 10
+    score += 20  # HTF bias placeholder
+    return score
+
+def position_size(balance: float, risk_pct: float, stop_pips: float, pip_value: float = 10) -> float:
+    """Calculate position size based on risk"""
+    if stop_pips <= 0:
+        return 0.01
+    risk = balance * (risk_pct / 100)
+    return round(risk / (stop_pips * pip_value), 2)
+
+def drawdown_guard(start: float, current: float, max_dd: float = 3) -> bool:
+    """Check if drawdown is within limits"""
+    if start <= 0:
+        return False
+    dd = (start - current) / start * 100
+    return dd < max_dd
+
+def should_move_be(entry: float, sl: float, price: float) -> bool:
+    """Check if should move stop loss to break-even"""
+    return abs(price - entry) >= abs(entry - sl)
+
+def trailing_stop(price: float, sl: float, trail: float) -> float:
+    """Calculate trailing stop"""
+    if price - trail > sl:
+        return price - trail
+    return sl
+
+def kill_zone(hour: int) -> bool:
+    """Check if current hour is in kill zone"""
+    return hour in range(7, 10) or hour in range(13, 16)
+
+# ============ MARKET DATA FUNCTIONS ============
+
+async def fetch_yahoo_data(symbol: str, interval: str = "1h", period: str = "5d") -> List[dict]:
+    """Fetch data from Yahoo Finance"""
+    try:
+        import yfinance as yf
+        ticker = yf.Ticker(symbol)
+        df = ticker.history(period=period, interval=interval)
+        candles = []
+        for idx, row in df.iterrows():
+            candles.append({
+                "timestamp": idx.isoformat(),
+                "open": float(row["Open"]),
+                "high": float(row["High"]),
+                "low": float(row["Low"]),
+                "close": float(row["Close"]),
+                "volume": float(row["Volume"])
+            })
+        return candles
+    except Exception as e:
+        logger.error(f"Yahoo Finance error: {e}")
+        return []
+
+async def fetch_twelve_data(symbol: str, interval: str = "1h", outputsize: int = 50) -> List[dict]:
+    """Fetch data from Twelve Data API"""
+    api_key = os.environ.get("TWELVE_DATA_API_KEY", "")
+    if not api_key:
+        return []
+    
+    try:
+        async with httpx.AsyncClient() as client:
+            url = f"https://api.twelvedata.com/time_series"
+            params = {
+                "symbol": symbol,
+                "interval": interval,
+                "outputsize": outputsize,
+                "apikey": api_key
+            }
+            response = await client.get(url, params=params)
+            data = response.json()
+            
+            if "values" not in data:
+                return []
+            
+            candles = []
+            for item in reversed(data["values"]):
+                candles.append({
+                    "timestamp": item["datetime"],
+                    "open": float(item["open"]),
+                    "high": float(item["high"]),
+                    "low": float(item["low"]),
+                    "close": float(item["close"]),
+                    "volume": float(item.get("volume", 0))
+                })
+            return candles
+    except Exception as e:
+        logger.error(f"Twelve Data error: {e}")
+        return []
+
+async def fetch_alpha_vantage(symbol: str, interval: str = "60min") -> List[dict]:
+    """Fetch data from Alpha Vantage API"""
+    api_key = os.environ.get("ALPHA_VANTAGE_API_KEY", "")
+    if not api_key:
+        return []
+    
+    try:
+        async with httpx.AsyncClient() as client:
+            url = "https://www.alphavantage.co/query"
+            params = {
+                "function": "TIME_SERIES_INTRADAY",
+                "symbol": symbol,
+                "interval": interval,
+                "apikey": api_key
+            }
+            response = await client.get(url, params=params)
+            data = response.json()
+            
+            time_series_key = f"Time Series ({interval})"
+            if time_series_key not in data:
+                return []
+            
+            candles = []
+            for timestamp, values in sorted(data[time_series_key].items()):
+                candles.append({
+                    "timestamp": timestamp,
+                    "open": float(values["1. open"]),
+                    "high": float(values["2. high"]),
+                    "low": float(values["3. low"]),
+                    "close": float(values["4. close"]),
+                    "volume": float(values["5. volume"])
+                })
+            return candles
+    except Exception as e:
+        logger.error(f"Alpha Vantage error: {e}")
+        return []
+
+def generate_mock_candles(symbol: str, count: int = 50) -> List[dict]:
+    """Generate mock candle data for demo"""
+    import random
+    base_prices = {
+        "EURUSD": 1.0850,
+        "GBPUSD": 1.2650,
+        "USDJPY": 149.50,
+        "XAUUSD": 2350.00,
+        "BTCUSD": 67500.00,
+        "AAPL": 185.00,
+        "MSFT": 420.00,
+        "SPY": 520.00
+    }
+    base = base_prices.get(symbol.upper(), 100.0)
+    candles = []
+    current_time = datetime.now(timezone.utc) - timedelta(hours=count)
+    
+    for i in range(count):
+        volatility = base * 0.002
+        open_price = base + random.uniform(-volatility, volatility)
+        close_price = open_price + random.uniform(-volatility * 2, volatility * 2)
+        high_price = max(open_price, close_price) + random.uniform(0, volatility)
+        low_price = min(open_price, close_price) - random.uniform(0, volatility)
+        
+        candles.append({
+            "timestamp": (current_time + timedelta(hours=i)).isoformat(),
+            "open": round(open_price, 5),
+            "high": round(high_price, 5),
+            "low": round(low_price, 5),
+            "close": round(close_price, 5),
+            "volume": random.randint(1000, 100000)
+        })
+        base = close_price
+    
+    return candles
+
+# ============ MT5 MOCK/LIVE FUNCTIONS ============
+
+class MT5Handler:
+    def __init__(self):
+        self.mode = os.environ.get("MT5_MODE", "mock")
+        self.positions = []
+        self.mock_balance = 10000.0
+    
+    def is_connected(self) -> bool:
+        if self.mode == "mock":
+            return True
+        # Live MT5 connection check would go here
+        return False
+    
+    def spread_ok(self, symbol: str, max_pips: float = 3) -> bool:
+        if self.mode == "mock":
+            return True
+        # Real spread check would go here
+        return True
+    
+    def execute_trade(self, symbol: str, lot: float, direction: str, sl: float, tp: float, price: float) -> Dict:
+        if self.mode == "mock":
+            trade_id = str(uuid.uuid4())
+            self.positions.append({
+                "id": trade_id,
+                "symbol": symbol,
+                "lot": lot,
+                "direction": direction,
+                "entry": price,
+                "sl": sl,
+                "tp": tp,
+                "pnl": 0
+            })
+            return {"success": True, "trade_id": trade_id, "mode": "mock"}
+        # Real MT5 execution would go here
+        return {"success": False, "error": "Live MT5 not configured"}
+    
+    def close_trade(self, trade_id: str) -> Dict:
+        if self.mode == "mock":
+            self.positions = [p for p in self.positions if p["id"] != trade_id]
+            return {"success": True, "mode": "mock"}
+        return {"success": False, "error": "Live MT5 not configured"}
+    
+    def get_positions(self) -> List[Dict]:
+        return self.positions
+
+mt5_handler = MT5Handler()
+
+# ============ REFERRAL SYSTEM ============
+
+REFERRAL_LEVELS = {1: 10, 2: 5, 3: 3, 4: 2, 5: 1, 6: 1, 7: 0.5, 8: 0.5, 9: 0.25, 10: 0.25}
+
+async def calculate_referral_rewards(profit: float, user_id: str) -> Dict[str, float]:
+    """Calculate rewards for referral chain (10 levels)"""
+    rewards = {}
+    current_user_id = user_id
+    
+    for level in range(1, 11):
+        user = await db.users.find_one({"id": current_user_id})
+        if not user or not user.get("referred_by"):
+            break
+        
+        referrer = await db.users.find_one({"referral_code": user["referred_by"]})
+        if not referrer:
+            break
+        
+        reward_percent = REFERRAL_LEVELS.get(level, 0)
+        reward_amount = profit * (reward_percent / 100)
+        rewards[referrer["id"]] = reward_amount
+        current_user_id = referrer["id"]
+    
+    return rewards
+
+# ============ API ENDPOINTS ============
+
 @api_router.get("/")
 async def root():
-    return {"message": "Hello World"}
+    return {"message": "Smart Trading Platform API", "version": "1.0.0"}
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
+# Market Data Endpoints
+@api_router.get("/market-data/{symbol}")
+async def get_market_data(
+    symbol: str,
+    source: str = Query("yahoo", enum=["yahoo", "twelvedata", "alphavantage", "mock"]),
+    interval: str = "1h",
+    count: int = 50
+):
+    """Get market data from selected source"""
+    if source == "yahoo":
+        candles = await fetch_yahoo_data(symbol, interval)
+    elif source == "twelvedata":
+        candles = await fetch_twelve_data(symbol, interval, count)
+    elif source == "alphavantage":
+        candles = await fetch_alpha_vantage(symbol, interval)
+    else:
+        candles = generate_mock_candles(symbol, count)
     
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
+    if not candles:
+        candles = generate_mock_candles(symbol, count)
     
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
+    return {"symbol": symbol, "source": source, "candles": candles}
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
+# Analysis Endpoints
+@api_router.post("/analysis")
+async def analyze_market(candles: List[Candle]):
+    """Perform SMC analysis on candle data"""
+    candle_dicts = [c.model_dump() for c in candles]
     
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
+    structure = detect_structure(candle_dicts)
+    liquidity = liquidity_sweep(candle_dicts)
+    order_block = detect_order_block(candle_dicts)
+    fvg = detect_fvg(candle_dicts)
     
-    return status_checks
+    # Calculate potential entry/exit
+    last_candle = candle_dicts[-1]
+    entry = last_candle["close"]
+    
+    if structure == "BOS_UP" or (liquidity == "SELL_SIDE"):
+        direction = "BUY"
+        stop_loss = last_candle["low"] - (last_candle["high"] - last_candle["low"]) * 0.5
+        take_profit = entry + (entry - stop_loss) * 3
+    elif structure == "BOS_DOWN" or (liquidity == "BUY_SIDE"):
+        direction = "SELL"
+        stop_loss = last_candle["high"] + (last_candle["high"] - last_candle["low"]) * 0.5
+        take_profit = entry - (stop_loss - entry) * 3
+    else:
+        direction = None
+        stop_loss = None
+        take_profit = None
+    
+    rr = 3.0 if stop_loss and take_profit else 0
+    ai_score = ai_confirm(structure, liquidity, rr)
+    
+    return MarketAnalysis(
+        structure=structure,
+        liquidity=liquidity,
+        order_block=order_block,
+        fvg=fvg,
+        ai_score=ai_score,
+        signal=direction if ai_score >= 80 else None,
+        entry=entry if direction else None,
+        stop_loss=stop_loss,
+        take_profit=take_profit,
+        risk_reward=rr if direction else None
+    )
+
+@api_router.get("/analysis/{symbol}")
+async def quick_analysis(symbol: str, source: str = "yahoo"):
+    """Quick analysis for a symbol"""
+    if source == "yahoo":
+        candles = await fetch_yahoo_data(symbol)
+    elif source == "twelvedata":
+        candles = await fetch_twelve_data(symbol)
+    elif source == "alphavantage":
+        candles = await fetch_alpha_vantage(symbol)
+    else:
+        candles = generate_mock_candles(symbol)
+    
+    if not candles:
+        candles = generate_mock_candles(symbol)
+    
+    structure = detect_structure(candles)
+    liquidity = liquidity_sweep(candles)
+    order_block = detect_order_block(candles)
+    fvg = detect_fvg(candles)
+    
+    last_candle = candles[-1]
+    entry = last_candle["close"]
+    
+    if structure == "BOS_UP" or (liquidity == "SELL_SIDE"):
+        direction = "BUY"
+        stop_loss = last_candle["low"] - (last_candle["high"] - last_candle["low"]) * 0.5
+        take_profit = entry + (entry - stop_loss) * 3
+    elif structure == "BOS_DOWN" or (liquidity == "BUY_SIDE"):
+        direction = "SELL"
+        stop_loss = last_candle["high"] + (last_candle["high"] - last_candle["low"]) * 0.5
+        take_profit = entry - (stop_loss - entry) * 3
+    else:
+        direction = None
+        stop_loss = None
+        take_profit = None
+    
+    rr = 3.0 if stop_loss and take_profit else 0
+    ai_score = ai_confirm(structure, liquidity, rr)
+    
+    return {
+        "symbol": symbol,
+        "candles": candles[-10:],
+        "analysis": {
+            "structure": structure,
+            "liquidity": liquidity,
+            "order_block": order_block,
+            "fvg": fvg,
+            "ai_score": ai_score,
+            "signal": direction if ai_score >= 80 else None,
+            "entry": entry if direction else None,
+            "stop_loss": stop_loss,
+            "take_profit": take_profit,
+            "risk_reward": rr if direction else None
+        }
+    }
+
+# Signal Endpoints
+@api_router.get("/signals")
+async def get_signals():
+    """Get all trading signals"""
+    signals = await db.signals.find({}, {"_id": 0}).sort("timestamp", -1).to_list(100)
+    return {"signals": signals}
+
+@api_router.post("/signals/generate/{symbol}")
+async def generate_signal(symbol: str, source: str = "yahoo"):
+    """Generate a trading signal for a symbol"""
+    if source == "yahoo":
+        candles = await fetch_yahoo_data(symbol)
+    elif source == "twelvedata":
+        candles = await fetch_twelve_data(symbol)
+    else:
+        candles = generate_mock_candles(symbol)
+    
+    if not candles:
+        candles = generate_mock_candles(symbol)
+    
+    structure = detect_structure(candles)
+    liquidity = liquidity_sweep(candles)
+    
+    last_candle = candles[-1]
+    entry = last_candle["close"]
+    
+    if structure == "BOS_UP" or (liquidity == "SELL_SIDE"):
+        direction = "BUY"
+        stop_loss = last_candle["low"] - (last_candle["high"] - last_candle["low"]) * 0.5
+        take_profit = entry + (entry - stop_loss) * 3
+    elif structure == "BOS_DOWN" or (liquidity == "BUY_SIDE"):
+        direction = "SELL"
+        stop_loss = last_candle["high"] + (last_candle["high"] - last_candle["low"]) * 0.5
+        take_profit = entry - (stop_loss - entry) * 3
+    else:
+        return {"error": "No clear signal", "structure": structure}
+    
+    rr = abs(take_profit - entry) / abs(entry - stop_loss) if stop_loss != entry else 0
+    ai_score = ai_confirm(structure, liquidity, rr)
+    
+    if ai_score < 80:
+        return {"error": "Signal score too low", "ai_score": ai_score, "threshold": 80}
+    
+    lot_size = position_size(10000, 1, abs(entry - stop_loss) * 10000)
+    
+    signal = TradeSignal(
+        symbol=symbol,
+        direction=direction,
+        entry=entry,
+        stop_loss=stop_loss,
+        take_profit=take_profit,
+        ai_score=ai_score,
+        structure=structure,
+        liquidity=liquidity,
+        risk_reward=round(rr, 2),
+        lot_size=lot_size
+    )
+    
+    signal_dict = signal.model_dump()
+    signal_dict["timestamp"] = signal_dict["timestamp"].isoformat()
+    await db.signals.insert_one(signal_dict)
+    
+    return signal_dict
+
+# User Endpoints
+@api_router.post("/users")
+async def create_user(username: str, email: str, referred_by: Optional[str] = None):
+    """Create a new user"""
+    existing = await db.users.find_one({"email": email})
+    if existing:
+        raise HTTPException(status_code=400, detail="Email already exists")
+    
+    user = User(username=username, email=email, referred_by=referred_by)
+    user_dict = user.model_dump()
+    user_dict["created_at"] = user_dict["created_at"].isoformat()
+    await db.users.insert_one(user_dict)
+    
+    return user_dict
+
+@api_router.get("/users/{user_id}")
+async def get_user(user_id: str):
+    """Get user by ID"""
+    user = await db.users.find_one({"id": user_id}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    return user
+
+@api_router.get("/users")
+async def list_users():
+    """List all users"""
+    users = await db.users.find({}, {"_id": 0}).to_list(100)
+    return {"users": users}
+
+# Trade Endpoints
+@api_router.post("/trades")
+async def create_trade(
+    user_id: str,
+    symbol: str,
+    direction: str,
+    lot_size: float,
+    entry_price: float,
+    stop_loss: float,
+    take_profit: float
+):
+    """Create a new trade"""
+    user = await db.users.find_one({"id": user_id})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    # Check drawdown
+    if not drawdown_guard(user.get("balance", 10000), user.get("balance", 10000) + user.get("profit", 0)):
+        raise HTTPException(status_code=400, detail="Max drawdown reached")
+    
+    # Check kill zone
+    current_hour = datetime.now(timezone.utc).hour
+    if not kill_zone(current_hour):
+        logger.warning(f"Trade outside kill zone (hour: {current_hour})")
+    
+    # Execute via MT5 handler
+    result = mt5_handler.execute_trade(symbol, lot_size, direction, stop_loss, take_profit, entry_price)
+    
+    trade = Trade(
+        user_id=user_id,
+        symbol=symbol,
+        direction=direction,
+        lot_size=lot_size,
+        entry_price=entry_price,
+        stop_loss=stop_loss,
+        take_profit=take_profit,
+        current_price=entry_price
+    )
+    
+    trade_dict = trade.model_dump()
+    trade_dict["opened_at"] = trade_dict["opened_at"].isoformat()
+    trade_dict["mt5_result"] = result
+    await db.trades.insert_one(trade_dict)
+    
+    # Process copy trades
+    followers = await db.copy_follows.find({"master_id": user_id, "active": True}, {"_id": 0}).to_list(100)
+    for follow in followers:
+        follower = await db.users.find_one({"id": follow["follower_id"]})
+        if follower:
+            copy_lot = lot_size * follow.get("ratio", 1.0)
+            copy_trade = Trade(
+                user_id=follow["follower_id"],
+                symbol=symbol,
+                direction=direction,
+                lot_size=copy_lot,
+                entry_price=entry_price,
+                stop_loss=stop_loss,
+                take_profit=take_profit,
+                is_copy=True,
+                master_trade_id=trade.id
+            )
+            copy_dict = copy_trade.model_dump()
+            copy_dict["opened_at"] = copy_dict["opened_at"].isoformat()
+            await db.trades.insert_one(copy_dict)
+    
+    return trade_dict
+
+@api_router.get("/trades")
+async def list_trades(user_id: Optional[str] = None, status: Optional[str] = None):
+    """List trades"""
+    query = {}
+    if user_id:
+        query["user_id"] = user_id
+    if status:
+        query["status"] = status
+    
+    trades = await db.trades.find(query, {"_id": 0}).sort("opened_at", -1).to_list(100)
+    return {"trades": trades}
+
+@api_router.post("/trades/{trade_id}/close")
+async def close_trade(trade_id: str, close_price: float):
+    """Close a trade"""
+    trade = await db.trades.find_one({"id": trade_id})
+    if not trade:
+        raise HTTPException(status_code=404, detail="Trade not found")
+    
+    # Calculate PnL
+    if trade["direction"] == "BUY":
+        pnl = (close_price - trade["entry_price"]) * trade["lot_size"] * 100000
+    else:
+        pnl = (trade["entry_price"] - close_price) * trade["lot_size"] * 100000
+    
+    # Update trade
+    await db.trades.update_one(
+        {"id": trade_id},
+        {
+            "$set": {
+                "status": "closed",
+                "current_price": close_price,
+                "pnl": pnl,
+                "closed_at": datetime.now(timezone.utc).isoformat()
+            }
+        }
+    )
+    
+    # Update user balance
+    user = await db.users.find_one({"id": trade["user_id"]})
+    if user:
+        new_profit = user.get("profit", 0) + pnl
+        await db.users.update_one(
+            {"id": trade["user_id"]},
+            {"$set": {"profit": new_profit}}
+        )
+        
+        # Calculate referral rewards if profitable
+        if pnl > 0:
+            rewards = await calculate_referral_rewards(pnl, trade["user_id"])
+            for referrer_id, reward in rewards.items():
+                await db.users.update_one(
+                    {"id": referrer_id},
+                    {"$inc": {"reward": reward}}
+                )
+    
+    # Close via MT5 handler
+    mt5_handler.close_trade(trade_id)
+    
+    return {"success": True, "pnl": pnl}
+
+# Copy Trade Endpoints
+@api_router.post("/copy-trade/follow")
+async def follow_master(follower_id: str, master_id: str, ratio: float = 1.0):
+    """Follow a master trader"""
+    master = await db.users.find_one({"id": master_id, "is_master": True})
+    if not master:
+        raise HTTPException(status_code=404, detail="Master trader not found")
+    
+    follower = await db.users.find_one({"id": follower_id})
+    if not follower:
+        raise HTTPException(status_code=404, detail="Follower not found")
+    
+    # Calculate ratio based on balance
+    auto_ratio = follower.get("balance", 10000) / master.get("balance", 10000)
+    final_ratio = min(ratio, auto_ratio)
+    
+    follow = CopyTradeFollow(
+        follower_id=follower_id,
+        master_id=master_id,
+        ratio=final_ratio
+    )
+    
+    follow_dict = follow.model_dump()
+    follow_dict["created_at"] = follow_dict["created_at"].isoformat()
+    await db.copy_follows.insert_one(follow_dict)
+    
+    return follow_dict
+
+@api_router.get("/copy-trade/masters")
+async def list_masters():
+    """List all master traders"""
+    masters = await db.users.find({"is_master": True}, {"_id": 0}).to_list(100)
+    return {"masters": masters}
+
+@api_router.post("/copy-trade/become-master/{user_id}")
+async def become_master(user_id: str):
+    """Become a master trader"""
+    result = await db.users.update_one(
+        {"id": user_id},
+        {"$set": {"is_master": True}}
+    )
+    if result.modified_count == 0:
+        raise HTTPException(status_code=404, detail="User not found")
+    return {"success": True, "user_id": user_id}
+
+@api_router.get("/copy-trade/followers/{master_id}")
+async def get_followers(master_id: str):
+    """Get followers of a master"""
+    followers = await db.copy_follows.find({"master_id": master_id, "active": True}, {"_id": 0}).to_list(100)
+    return {"followers": followers}
+
+# Referral Endpoints
+@api_router.get("/referrals/{user_id}")
+async def get_referral_chain(user_id: str):
+    """Get referral chain for a user"""
+    user = await db.users.find_one({"id": user_id}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    # Get direct referrals
+    direct_referrals = await db.users.find(
+        {"referred_by": user.get("referral_code")},
+        {"_id": 0}
+    ).to_list(100)
+    
+    return {
+        "user": user,
+        "referral_code": user.get("referral_code"),
+        "direct_referrals": direct_referrals,
+        "total_reward": user.get("reward", 0),
+        "levels": REFERRAL_LEVELS
+    }
+
+@api_router.get("/referrals/stats/{user_id}")
+async def get_referral_stats(user_id: str):
+    """Get referral statistics"""
+    user = await db.users.find_one({"id": user_id}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    referral_code = user.get("referral_code")
+    total_referrals = await db.users.count_documents({"referred_by": referral_code})
+    
+    return {
+        "referral_code": referral_code,
+        "total_referrals": total_referrals,
+        "total_reward": user.get("reward", 0),
+        "levels": REFERRAL_LEVELS
+    }
+
+# License Endpoints
+@api_router.post("/licenses")
+async def create_license(user_id: str, plan: str = "basic", days: int = 30):
+    """Create a license for a user"""
+    user = await db.users.find_one({"id": user_id})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    license_obj = License(
+        user_id=user_id,
+        plan=plan,
+        days=days,
+        expires_at=datetime.now(timezone.utc) + timedelta(days=days)
+    )
+    
+    license_dict = license_obj.model_dump()
+    license_dict["created_at"] = license_dict["created_at"].isoformat()
+    license_dict["expires_at"] = license_dict["expires_at"].isoformat()
+    await db.licenses.insert_one(license_dict)
+    
+    return license_dict
+
+@api_router.get("/licenses/{user_id}")
+async def get_user_licenses(user_id: str):
+    """Get licenses for a user"""
+    licenses = await db.licenses.find({"user_id": user_id}, {"_id": 0}).to_list(10)
+    return {"licenses": licenses}
+
+@api_router.post("/licenses/validate")
+async def validate_license(key: str):
+    """Validate a license key"""
+    license_obj = await db.licenses.find_one({"key": key}, {"_id": 0})
+    if not license_obj:
+        return {"valid": False, "error": "License not found"}
+    
+    expires_at = datetime.fromisoformat(license_obj["expires_at"].replace("Z", "+00:00"))
+    if expires_at < datetime.now(timezone.utc):
+        return {"valid": False, "error": "License expired"}
+    
+    return {"valid": True, "license": license_obj}
+
+# Wallet Endpoints
+@api_router.get("/wallet/{user_id}")
+async def get_wallet(user_id: str):
+    """Get user wallet"""
+    user = await db.users.find_one({"id": user_id}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    return {
+        "user_id": user_id,
+        "balance": user.get("balance", 0),
+        "profit": user.get("profit", 0),
+        "reward": user.get("reward", 0),
+        "total": user.get("balance", 0) + user.get("profit", 0) + user.get("reward", 0)
+    }
+
+@api_router.post("/wallet/{user_id}/deposit")
+async def deposit(user_id: str, amount: float):
+    """Deposit to wallet"""
+    result = await db.users.update_one(
+        {"id": user_id},
+        {"$inc": {"balance": amount}}
+    )
+    if result.modified_count == 0:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    return {"success": True, "amount": amount}
+
+@api_router.post("/wallet/{user_id}/withdraw")
+async def withdraw(user_id: str, amount: float):
+    """Withdraw from wallet"""
+    user = await db.users.find_one({"id": user_id})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    total = user.get("balance", 0) + user.get("profit", 0) + user.get("reward", 0)
+    if amount > total:
+        raise HTTPException(status_code=400, detail="Insufficient funds")
+    
+    # Deduct from reward first, then profit, then balance
+    remaining = amount
+    updates = {}
+    
+    if remaining > 0 and user.get("reward", 0) > 0:
+        deduct = min(remaining, user.get("reward", 0))
+        updates["reward"] = user.get("reward", 0) - deduct
+        remaining -= deduct
+    
+    if remaining > 0 and user.get("profit", 0) > 0:
+        deduct = min(remaining, user.get("profit", 0))
+        updates["profit"] = user.get("profit", 0) - deduct
+        remaining -= deduct
+    
+    if remaining > 0:
+        updates["balance"] = user.get("balance", 0) - remaining
+    
+    await db.users.update_one({"id": user_id}, {"$set": updates})
+    
+    return {"success": True, "amount": amount}
+
+# Settings Endpoints
+@api_router.get("/settings")
+async def get_settings():
+    """Get current settings"""
+    return Settings(
+        mt5_mode=os.environ.get("MT5_MODE", "mock"),
+        data_source=os.environ.get("DEFAULT_DATA_SOURCE", "yahoo"),
+        max_drawdown=float(os.environ.get("MAX_DRAWDOWN_PERCENT", 3)),
+        risk_percent=float(os.environ.get("DEFAULT_RISK_PERCENT", 1)),
+        max_spread_pips=3.0
+    )
+
+@api_router.get("/settings/mt5-status")
+async def get_mt5_status():
+    """Get MT5 connection status"""
+    return {
+        "mode": mt5_handler.mode,
+        "connected": mt5_handler.is_connected(),
+        "positions": mt5_handler.get_positions()
+    }
+
+# Dashboard Stats
+@api_router.get("/dashboard/stats")
+async def get_dashboard_stats():
+    """Get dashboard statistics"""
+    total_users = await db.users.count_documents({})
+    total_trades = await db.trades.count_documents({})
+    open_trades = await db.trades.count_documents({"status": "open"})
+    total_signals = await db.signals.count_documents({})
+    
+    # Get recent profitable trades
+    profitable_trades = await db.trades.count_documents({"status": "closed", "pnl": {"$gt": 0}})
+    
+    return {
+        "total_users": total_users,
+        "total_trades": total_trades,
+        "open_trades": open_trades,
+        "total_signals": total_signals,
+        "profitable_trades": profitable_trades,
+        "mt5_mode": mt5_handler.mode
+    }
 
 # Include the router in the main app
 app.include_router(api_router)
@@ -76,13 +1013,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
