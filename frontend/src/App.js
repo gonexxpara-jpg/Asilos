@@ -2338,6 +2338,8 @@ function App() {
         return <TradesPage store={store} />;
       case "copytrade":
         return <CopyTradePage store={store} />;
+      case "rankings":
+        return <RankingsPage store={store} />;
       case "referrals":
         return <ReferralsPage store={store} />;
       case "licenses":
@@ -2363,6 +2365,8 @@ function App() {
         return <AdminPaymentsPage store={store} />;
       case "admin-landing":
         return <AdminLandingPage store={store} />;
+      case "admin-rankings":
+        return <AdminRankingsPage store={store} />;
       case "admin-settings":
         return <AdminSettingsPage store={store} />;
       default:
