@@ -2108,6 +2108,33 @@ function App() {
     return () => clearInterval(interval);
   }, []);
 
+  // Check authentication on load
+  useEffect(() => {
+    const checkAuth = async () => {
+      const token = getToken();
+      if (token) {
+        try {
+          const res = await api.getMe();
+          store.updateState({
+            user: res.data,
+            isAuthenticated: true,
+            isAdmin: res.data.is_admin || false,
+          });
+        } catch (e) {
+          removeToken();
+          store.updateState({ isAuthenticated: false, isAdmin: false, user: null });
+        }
+      }
+    };
+    checkAuth();
+  }, []);
+
+  const handleLogout = () => {
+    removeToken();
+    store.updateState({ user: null, isAuthenticated: false, isAdmin: false });
+    setActiveTab("dashboard");
+  };
+
   const renderPage = () => {
     switch (activeTab) {
       case "dashboard":
@@ -2126,8 +2153,25 @@ function App() {
         return <LicensesPage store={store} />;
       case "wallet":
         return <WalletPage store={store} />;
+      case "deposit":
+        return <DepositPage store={store} />;
+      case "withdraw":
+        return <WithdrawPage store={store} />;
+      case "mt5settings":
+        return <MT5SettingsPage store={store} />;
       case "settings":
         return <SettingsPage store={store} />;
+      // Admin pages
+      case "admin-dashboard":
+        return <AdminDashboardPage store={store} />;
+      case "admin-users":
+        return <AdminUsersPage store={store} />;
+      case "admin-withdrawals":
+        return <AdminWithdrawalsPage store={store} />;
+      case "admin-payments":
+        return <AdminPaymentsPage store={store} />;
+      case "admin-settings":
+        return <AdminSettingsPage store={store} />;
       default:
         return <DashboardPage store={store} refreshData={refreshData} />;
     }
@@ -2148,6 +2192,11 @@ function App() {
     return () => clearInterval(botInterval);
   }, []);
 
+  // Show login/signup if not authenticated
+  if (!store.isAuthenticated) {
+    return <AuthPage store={store} />;
+  }
+
   return (
     <div className="min-h-screen bg-slate-950 flex">
       <Sidebar
@@ -2156,12 +2205,14 @@ function App() {
         sidebarOpen={sidebarOpen}
         setSidebarOpen={setSidebarOpen}
         botActive={botActive}
+        isAdmin={store.isAdmin}
       />
       <div className="flex-1 flex flex-col min-w-0">
         <Header
           user={store.user}
           settings={store.settings}
           setSidebarOpen={setSidebarOpen}
+          onLogout={handleLogout}
         />
         <main className="flex-1 p-4 md:p-6 overflow-auto">
           {renderPage()}
@@ -2170,5 +2221,1029 @@ function App() {
     </div>
   );
 }
+
+// ============ AUTH PAGE ============
+const AuthPage = ({ store }) => {
+  const [isLogin, setIsLogin] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [form, setForm] = useState({
+    username: "",
+    email: "",
+    password: "",
+    confirmPassword: "",
+    referralCode: "",
+  });
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError("");
+    setLoading(true);
+
+    try {
+      if (isLogin) {
+        const res = await api.login(form.email, form.password);
+        setToken(res.data.token);
+        store.updateState({
+          user: res.data.user,
+          isAuthenticated: true,
+          isAdmin: res.data.is_admin || false,
+        });
+      } else {
+        if (form.password !== form.confirmPassword) {
+          setError("Passwords do not match");
+          setLoading(false);
+          return;
+        }
+        const res = await api.signup(form.username, form.email, form.password, form.referralCode || undefined);
+        setToken(res.data.token);
+        store.updateState({
+          user: res.data.user,
+          isAuthenticated: true,
+          isAdmin: false,
+        });
+      }
+    } catch (err) {
+      setError(err.response?.data?.detail || "Authentication failed");
+    }
+    setLoading(false);
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
+      <div className="w-full max-w-md">
+        <div className="text-center mb-8">
+          <div className="w-16 h-16 bg-gradient-to-r from-blue-500 to-purple-500 rounded-xl flex items-center justify-center mx-auto mb-4">
+            <TrendingUp className="w-8 h-8 text-white" />
+          </div>
+          <h1 className="text-3xl font-bold text-white">Dealpha</h1>
+          <p className="text-slate-400 mt-2">Smart Trading Platform</p>
+        </div>
+
+        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+          <div className="flex mb-6">
+            <button
+              onClick={() => setIsLogin(true)}
+              className={`flex-1 py-2 text-center rounded-lg transition-colors ${
+                isLogin ? "bg-blue-600 text-white" : "text-slate-400 hover:text-white"
+              }`}
+            >
+              Login
+            </button>
+            <button
+              onClick={() => setIsLogin(false)}
+              className={`flex-1 py-2 text-center rounded-lg transition-colors ${
+                !isLogin ? "bg-blue-600 text-white" : "text-slate-400 hover:text-white"
+              }`}
+            >
+              Sign Up
+            </button>
+          </div>
+
+          {error && (
+            <div className="mb-4 p-3 bg-red-500/20 border border-red-500/30 rounded-lg text-red-400 text-sm">
+              {error}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {!isLogin && (
+              <div>
+                <label className="block text-slate-400 text-sm mb-1">Username</label>
+                <input
+                  type="text"
+                  value={form.username}
+                  onChange={(e) => setForm({ ...form, username: e.target.value })}
+                  className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2"
+                  required={!isLogin}
+                  data-testid="signup-username"
+                />
+              </div>
+            )}
+            <div>
+              <label className="block text-slate-400 text-sm mb-1">Email</label>
+              <input
+                type="email"
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
+                className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2"
+                required
+                data-testid="auth-email"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-400 text-sm mb-1">Password</label>
+              <input
+                type="password"
+                value={form.password}
+                onChange={(e) => setForm({ ...form, password: e.target.value })}
+                className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2"
+                required
+                data-testid="auth-password"
+              />
+            </div>
+            {!isLogin && (
+              <>
+                <div>
+                  <label className="block text-slate-400 text-sm mb-1">Confirm Password</label>
+                  <input
+                    type="password"
+                    value={form.confirmPassword}
+                    onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })}
+                    className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2"
+                    required={!isLogin}
+                    data-testid="signup-confirm-password"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-400 text-sm mb-1">Referral Code (Optional)</label>
+                  <input
+                    type="text"
+                    value={form.referralCode}
+                    onChange={(e) => setForm({ ...form, referralCode: e.target.value })}
+                    className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2"
+                    data-testid="signup-referral"
+                  />
+                </div>
+              </>
+            )}
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full py-3 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-600 text-white rounded-lg transition-colors flex items-center justify-center gap-2"
+              data-testid="auth-submit"
+            >
+              {loading ? (
+                <RefreshCw className="w-4 h-4 animate-spin" />
+              ) : isLogin ? (
+                <>
+                  <LogIn className="w-4 h-4" /> Login
+                </>
+              ) : (
+                <>
+                  <UserPlus className="w-4 h-4" /> Sign Up
+                </>
+              )}
+            </button>
+          </form>
+
+          <div className="mt-6 pt-4 border-t border-slate-700">
+            <p className="text-slate-400 text-sm text-center">
+              Admin Login: <span className="text-blue-400">admin@dealpha.com</span>
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ============ DEPOSIT PAGE ============
+const DepositPage = ({ store }) => {
+  const [addresses, setAddresses] = useState({});
+  const [history, setHistory] = useState([]);
+  const [form, setForm] = useState({ amount: "", currency: "USDT", network: "TRC20", txHash: "" });
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const loadData = async () => {
+      try {
+        const [addrRes, histRes] = await Promise.all([
+          api.getPaymentAddresses(),
+          api.getPaymentHistory(),
+        ]);
+        setAddresses(addrRes.data);
+        setHistory(histRes.data.payments || []);
+      } catch (e) {}
+    };
+    loadData();
+  }, []);
+
+  const handleDeposit = async () => {
+    if (!form.amount || parseFloat(form.amount) <= 0) return;
+    setLoading(true);
+    try {
+      await api.createDeposit(form.amount, form.currency, form.network, form.txHash || undefined);
+      const histRes = await api.getPaymentHistory();
+      setHistory(histRes.data.payments || []);
+      setForm({ amount: "", currency: "USDT", network: "TRC20", txHash: "" });
+      alert("Deposit request submitted! Admin will verify and credit your account.");
+    } catch (e) {
+      alert("Failed to submit deposit");
+    }
+    setLoading(false);
+  };
+
+  const getAddress = () => {
+    if (form.currency === "USDT" && form.network === "TRC20") return addresses.usdt_trc20;
+    if (form.currency === "USDT" && form.network === "ERC20") return addresses.usdt_erc20;
+    if (form.currency === "BTC") return addresses.btc;
+    if (form.currency === "ETH") return addresses.eth;
+    return "";
+  };
+
+  return (
+    <div className="space-y-6">
+      <h1 className="text-2xl font-bold text-white">Deposit Crypto</h1>
+
+      <div className="grid lg:grid-cols-2 gap-6">
+        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+          <h2 className="text-lg font-medium text-white mb-4">Make a Deposit</h2>
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-slate-400 text-sm mb-1">Currency</label>
+                <select
+                  value={form.currency}
+                  onChange={(e) => setForm({ ...form, currency: e.target.value })}
+                  className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-3 py-2"
+                >
+                  <option value="USDT">USDT</option>
+                  <option value="BTC">BTC</option>
+                  <option value="ETH">ETH</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-slate-400 text-sm mb-1">Network</label>
+                <select
+                  value={form.network}
+                  onChange={(e) => setForm({ ...form, network: e.target.value })}
+                  className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-3 py-2"
+                >
+                  <option value="TRC20">TRC20</option>
+                  <option value="ERC20">ERC20</option>
+                </select>
+              </div>
+            </div>
+            
+            {getAddress() ? (
+              <div className="p-4 bg-slate-700/50 rounded-lg">
+                <p className="text-slate-400 text-sm mb-2">Send to this address:</p>
+                <p className="text-white font-mono text-sm break-all">{getAddress()}</p>
+              </div>
+            ) : (
+              <div className="p-4 bg-yellow-500/20 rounded-lg">
+                <p className="text-yellow-400 text-sm">Wallet address not configured. Contact admin.</p>
+              </div>
+            )}
+
+            <div>
+              <label className="block text-slate-400 text-sm mb-1">Amount</label>
+              <input
+                type="number"
+                value={form.amount}
+                onChange={(e) => setForm({ ...form, amount: e.target.value })}
+                className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-3 py-2"
+                placeholder="Enter amount"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-400 text-sm mb-1">Transaction Hash (Optional)</label>
+              <input
+                type="text"
+                value={form.txHash}
+                onChange={(e) => setForm({ ...form, txHash: e.target.value })}
+                className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-3 py-2"
+                placeholder="Paste TX hash after sending"
+              />
+            </div>
+            <button
+              onClick={handleDeposit}
+              disabled={loading || !form.amount}
+              className="w-full py-2 bg-green-600 hover:bg-green-700 disabled:bg-slate-600 text-white rounded-lg transition-colors"
+            >
+              {loading ? "Submitting..." : "Submit Deposit Request"}
+            </button>
+          </div>
+        </div>
+
+        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+          <h2 className="text-lg font-medium text-white mb-4">Deposit History</h2>
+          {history.length === 0 ? (
+            <p className="text-slate-400">No deposits yet</p>
+          ) : (
+            <div className="space-y-3 max-h-96 overflow-y-auto">
+              {history.map((dep) => (
+                <div key={dep.id} className="p-3 bg-slate-700/50 rounded-lg">
+                  <div className="flex justify-between mb-1">
+                    <span className="text-white">${dep.amount} {dep.currency}</span>
+                    <span className={`text-xs px-2 py-0.5 rounded ${
+                      dep.status === "confirmed" ? "bg-green-500/20 text-green-400" :
+                      dep.status === "pending" ? "bg-yellow-500/20 text-yellow-400" :
+                      "bg-red-500/20 text-red-400"
+                    }`}>{dep.status}</span>
+                  </div>
+                  <p className="text-slate-400 text-xs">{new Date(dep.created_at).toLocaleString()}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ============ WITHDRAW PAGE ============
+const WithdrawPage = ({ store }) => {
+  const [settings, setSettings] = useState(null);
+  const [history, setHistory] = useState([]);
+  const [form, setForm] = useState({ amount: "", walletAddress: "", network: "TRC20" });
+  const [loading, setLoading] = useState(false);
+
+  const available = (store.user?.profit || 0) + (store.user?.reward || 0);
+
+  useEffect(() => {
+    const loadData = async () => {
+      try {
+        const [setRes, histRes] = await Promise.all([
+          api.getWithdrawalSettings(),
+          api.getWithdrawalHistory(),
+        ]);
+        setSettings(setRes.data);
+        setHistory(histRes.data.withdrawals || []);
+        if (store.user?.withdrawal_wallet) {
+          setForm(f => ({ ...f, walletAddress: store.user.withdrawal_wallet, network: store.user.withdrawal_network || "TRC20" }));
+        }
+      } catch (e) {}
+    };
+    loadData();
+  }, [store.user]);
+
+  const handleWithdraw = async () => {
+    if (!form.amount || !form.walletAddress) return;
+    setLoading(true);
+    try {
+      await api.createWithdrawal(form.amount, form.walletAddress, form.network);
+      const histRes = await api.getWithdrawalHistory();
+      setHistory(histRes.data.withdrawals || []);
+      setForm({ ...form, amount: "" });
+      alert("Withdrawal request submitted! Admin will process it shortly.");
+    } catch (e) {
+      alert(e.response?.data?.detail || "Failed to submit withdrawal");
+    }
+    setLoading(false);
+  };
+
+  const fee = settings ? (parseFloat(form.amount || 0) * settings.fee_percent / 100 + settings.fee_fixed) : 0;
+
+  return (
+    <div className="space-y-6">
+      <h1 className="text-2xl font-bold text-white">Withdraw Rewards</h1>
+
+      <div className="grid md:grid-cols-3 gap-4">
+        <StatCard title="Available Balance" value={`$${available.toFixed(2)}`} icon={Wallet} color="green" />
+        <StatCard title="Min Withdrawal" value={`$${settings?.min_withdrawal || 10}`} icon={Download} color="blue" />
+        <StatCard title="Fee" value={`${settings?.fee_percent || 1}% + $${settings?.fee_fixed || 1}`} icon={DollarSign} color="yellow" />
+      </div>
+
+      <div className="grid lg:grid-cols-2 gap-6">
+        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+          <h2 className="text-lg font-medium text-white mb-4">Request Withdrawal</h2>
+          <div className="space-y-4">
+            <div>
+              <label className="block text-slate-400 text-sm mb-1">Amount</label>
+              <input
+                type="number"
+                value={form.amount}
+                onChange={(e) => setForm({ ...form, amount: e.target.value })}
+                className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-3 py-2"
+                placeholder={`Min: $${settings?.min_withdrawal || 10}`}
+                max={available}
+              />
+              {form.amount && (
+                <p className="text-slate-400 text-xs mt-1">
+                  Fee: ${fee.toFixed(2)} | You receive: ${(parseFloat(form.amount) - fee).toFixed(2)}
+                </p>
+              )}
+            </div>
+            <div>
+              <label className="block text-slate-400 text-sm mb-1">Wallet Address</label>
+              <input
+                type="text"
+                value={form.walletAddress}
+                onChange={(e) => setForm({ ...form, walletAddress: e.target.value })}
+                className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-3 py-2"
+                placeholder="Enter your wallet address"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-400 text-sm mb-1">Network</label>
+              <select
+                value={form.network}
+                onChange={(e) => setForm({ ...form, network: e.target.value })}
+                className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-3 py-2"
+              >
+                {settings?.networks?.map(n => <option key={n} value={n}>{n}</option>) || (
+                  <>
+                    <option value="TRC20">TRC20</option>
+                    <option value="ERC20">ERC20</option>
+                  </>
+                )}
+              </select>
+            </div>
+            <button
+              onClick={handleWithdraw}
+              disabled={loading || !form.amount || !form.walletAddress || parseFloat(form.amount) < (settings?.min_withdrawal || 10)}
+              className="w-full py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-600 text-white rounded-lg transition-colors"
+            >
+              {loading ? "Submitting..." : "Request Withdrawal"}
+            </button>
+          </div>
+        </div>
+
+        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+          <h2 className="text-lg font-medium text-white mb-4">Withdrawal History</h2>
+          {history.length === 0 ? (
+            <p className="text-slate-400">No withdrawals yet</p>
+          ) : (
+            <div className="space-y-3 max-h-96 overflow-y-auto">
+              {history.map((w) => (
+                <div key={w.id} className="p-3 bg-slate-700/50 rounded-lg">
+                  <div className="flex justify-between mb-1">
+                    <span className="text-white">${w.amount}</span>
+                    <span className={`text-xs px-2 py-0.5 rounded ${
+                      w.status === "approved" || w.status === "completed" ? "bg-green-500/20 text-green-400" :
+                      w.status === "pending" ? "bg-yellow-500/20 text-yellow-400" :
+                      "bg-red-500/20 text-red-400"
+                    }`}>{w.status}</span>
+                  </div>
+                  <p className="text-slate-400 text-xs truncate">{w.wallet_address}</p>
+                  <p className="text-slate-400 text-xs">{new Date(w.created_at).toLocaleString()}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ============ MT5 SETTINGS PAGE ============
+const MT5SettingsPage = ({ store }) => {
+  const [mt5, setMt5] = useState({ server: "", login: "", password: "", password_set: false, connected: false });
+  const [form, setForm] = useState({ server: "", login: "", password: "" });
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const loadMt5 = async () => {
+      try {
+        const res = await api.getUserMt5Settings();
+        setMt5(res.data);
+        setForm({ server: res.data.server || "", login: res.data.login || "", password: "" });
+      } catch (e) {}
+    };
+    loadMt5();
+  }, []);
+
+  const saveSettings = async () => {
+    setLoading(true);
+    try {
+      const params = {};
+      if (form.server) params.server = form.server;
+      if (form.login) params.login = form.login;
+      if (form.password) params.password = form.password;
+      await api.updateUserMt5Settings(params);
+      const res = await api.getUserMt5Settings();
+      setMt5(res.data);
+      alert("MT5 settings saved!");
+    } catch (e) {
+      alert("Failed to save settings");
+    }
+    setLoading(false);
+  };
+
+  const toggleConnection = async () => {
+    setLoading(true);
+    try {
+      if (mt5.connected) {
+        await api.disconnectMt5();
+      } else {
+        await api.connectMt5();
+      }
+      const res = await api.getUserMt5Settings();
+      setMt5(res.data);
+    } catch (e) {
+      alert(e.response?.data?.detail || "Connection failed");
+    }
+    setLoading(false);
+  };
+
+  return (
+    <div className="space-y-6">
+      <h1 className="text-2xl font-bold text-white">MT5 Settings</h1>
+
+      <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+        <div className="flex items-center justify-between mb-6">
+          <h2 className="text-lg font-medium text-white">MetaTrader 5 Connection</h2>
+          <span className={`px-3 py-1 rounded-full text-sm ${
+            mt5.connected ? "bg-green-500/20 text-green-400" : "bg-slate-600 text-slate-300"
+          }`}>
+            {mt5.connected ? "🟢 Connected" : "⚫ Disconnected"}
+          </span>
+        </div>
+
+        <div className="grid md:grid-cols-2 gap-6">
+          <div className="space-y-4">
+            <div>
+              <label className="block text-slate-400 text-sm mb-1">MT5 Server</label>
+              <input
+                type="text"
+                value={form.server}
+                onChange={(e) => setForm({ ...form, server: e.target.value })}
+                className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-3 py-2"
+                placeholder="e.g., MetaQuotes-Demo"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-400 text-sm mb-1">Login</label>
+              <input
+                type="text"
+                value={form.login}
+                onChange={(e) => setForm({ ...form, login: e.target.value })}
+                className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-3 py-2"
+                placeholder="Your MT5 login number"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-400 text-sm mb-1">
+                Password {mt5.password_set && <span className="text-green-400">(set)</span>}
+              </label>
+              <input
+                type="password"
+                value={form.password}
+                onChange={(e) => setForm({ ...form, password: e.target.value })}
+                className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-3 py-2"
+                placeholder={mt5.password_set ? "Leave blank to keep current" : "Enter password"}
+              />
+            </div>
+            <button
+              onClick={saveSettings}
+              disabled={loading}
+              className="w-full py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-600 text-white rounded-lg transition-colors"
+            >
+              Save Settings
+            </button>
+          </div>
+
+          <div className="space-y-4">
+            <div className="p-4 bg-slate-700/50 rounded-lg">
+              <h3 className="text-white font-medium mb-2">Connection Status</h3>
+              <div className="space-y-2 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Server</span>
+                  <span className="text-white">{mt5.server || "Not set"}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Login</span>
+                  <span className="text-white">{mt5.login || "Not set"}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Password</span>
+                  <span className={mt5.password_set ? "text-green-400" : "text-red-400"}>
+                    {mt5.password_set ? "✓ Set" : "✗ Not set"}
+                  </span>
+                </div>
+              </div>
+            </div>
+            <button
+              onClick={toggleConnection}
+              disabled={loading || !mt5.server || !mt5.login || !mt5.password_set}
+              className={`w-full py-2 rounded-lg transition-colors flex items-center justify-center gap-2 ${
+                mt5.connected
+                  ? "bg-red-600 hover:bg-red-700 text-white"
+                  : "bg-green-600 hover:bg-green-700 text-white"
+              } disabled:bg-slate-600`}
+            >
+              {mt5.connected ? (
+                <><Unlink className="w-4 h-4" /> Disconnect</>
+              ) : (
+                <><Link className="w-4 h-4" /> Connect</>
+              )}
+            </button>
+            <p className="text-slate-400 text-xs">
+              Note: Live MT5 trading requires Windows environment. Currently in mock mode.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ============ ADMIN PAGES ============
+const AdminDashboardPage = ({ store }) => {
+  const [stats, setStats] = useState(null);
+
+  useEffect(() => {
+    const loadStats = async () => {
+      try {
+        const res = await api.adminGetStats();
+        setStats(res.data);
+      } catch (e) {}
+    };
+    loadStats();
+  }, []);
+
+  return (
+    <div className="space-y-6">
+      <h1 className="text-2xl font-bold text-white">Admin Dashboard</h1>
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
+        <StatCard title="Total Users" value={stats?.total_users || 0} icon={Users} color="blue" />
+        <StatCard title="Active Users" value={stats?.active_users || 0} icon={CheckCircle} color="green" />
+        <StatCard title="Total Trades" value={stats?.total_trades || 0} icon={Activity} color="purple" />
+        <StatCard title="Pending Withdrawals" value={stats?.pending_withdrawals || 0} icon={Download} color="yellow" />
+        <StatCard title="Pending Payments" value={stats?.pending_payments || 0} icon={CreditCard} color="orange" />
+        <StatCard title="Total Volume" value={`$${stats?.total_volume || 0}`} icon={DollarSign} color="green" />
+      </div>
+    </div>
+  );
+};
+
+const AdminUsersPage = ({ store }) => {
+  const [users, setUsers] = useState([]);
+  const [loading, setLoading] = useState(false);
+
+  const loadUsers = useCallback(async () => {
+    try {
+      const res = await api.adminGetUsers();
+      setUsers(res.data.users || []);
+    } catch (e) {}
+  }, []);
+
+  useEffect(() => { loadUsers(); }, [loadUsers]);
+
+  const toggleFreeze = async (userId, isActive) => {
+    setLoading(true);
+    try {
+      if (isActive) {
+        await api.adminFreezeUser(userId);
+      } else {
+        await api.adminUnfreezeUser(userId);
+      }
+      await loadUsers();
+    } catch (e) {}
+    setLoading(false);
+  };
+
+  return (
+    <div className="space-y-6">
+      <h1 className="text-2xl font-bold text-white">Manage Users</h1>
+      <div className="bg-slate-800 rounded-xl border border-slate-700 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead className="bg-slate-700">
+              <tr>
+                <th className="px-4 py-3 text-left text-slate-300">User</th>
+                <th className="px-4 py-3 text-left text-slate-300">Balance</th>
+                <th className="px-4 py-3 text-left text-slate-300">Profit</th>
+                <th className="px-4 py-3 text-left text-slate-300">Reward</th>
+                <th className="px-4 py-3 text-left text-slate-300">Status</th>
+                <th className="px-4 py-3 text-left text-slate-300">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {users.filter(u => !u.is_admin).map((user) => (
+                <tr key={user.id} className="border-t border-slate-700">
+                  <td className="px-4 py-3">
+                    <div>
+                      <p className="text-white">{user.username}</p>
+                      <p className="text-slate-400 text-xs">{user.email}</p>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 text-white">${user.balance?.toFixed(2)}</td>
+                  <td className="px-4 py-3 text-green-400">${user.profit?.toFixed(2)}</td>
+                  <td className="px-4 py-3 text-purple-400">${user.reward?.toFixed(2)}</td>
+                  <td className="px-4 py-3">
+                    <span className={`px-2 py-1 rounded text-xs ${
+                      user.active ? "bg-green-500/20 text-green-400" : "bg-red-500/20 text-red-400"
+                    }`}>
+                      {user.active ? "Active" : "Frozen"}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3">
+                    <button
+                      onClick={() => toggleFreeze(user.id, user.active)}
+                      disabled={loading}
+                      className={`px-3 py-1 rounded text-xs ${
+                        user.active 
+                          ? "bg-red-600 hover:bg-red-700 text-white" 
+                          : "bg-green-600 hover:bg-green-700 text-white"
+                      }`}
+                    >
+                      {user.active ? "Freeze" : "Unfreeze"}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const AdminWithdrawalsPage = ({ store }) => {
+  const [withdrawals, setWithdrawals] = useState([]);
+  const [filter, setFilter] = useState("pending");
+
+  const loadWithdrawals = useCallback(async () => {
+    try {
+      const res = await api.adminGetWithdrawals(filter === "all" ? null : filter);
+      setWithdrawals(res.data.withdrawals || []);
+    } catch (e) {}
+  }, [filter]);
+
+  useEffect(() => { loadWithdrawals(); }, [loadWithdrawals]);
+
+  const approve = async (id) => {
+    const txHash = prompt("Enter transaction hash (optional):");
+    try {
+      await api.adminApproveWithdrawal(id, txHash || undefined);
+      loadWithdrawals();
+    } catch (e) {}
+  };
+
+  const reject = async (id) => {
+    const reason = prompt("Enter rejection reason:");
+    if (!reason) return;
+    try {
+      await api.adminRejectWithdrawal(id, reason);
+      loadWithdrawals();
+    } catch (e) {}
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex justify-between items-center">
+        <h1 className="text-2xl font-bold text-white">Withdrawal Requests</h1>
+        <select
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          className="bg-slate-700 border border-slate-600 text-white rounded-lg px-3 py-2"
+        >
+          <option value="pending">Pending</option>
+          <option value="approved">Approved</option>
+          <option value="rejected">Rejected</option>
+          <option value="all">All</option>
+        </select>
+      </div>
+      <div className="bg-slate-800 rounded-xl border border-slate-700 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead className="bg-slate-700">
+              <tr>
+                <th className="px-4 py-3 text-left text-slate-300">User</th>
+                <th className="px-4 py-3 text-left text-slate-300">Amount</th>
+                <th className="px-4 py-3 text-left text-slate-300">Wallet</th>
+                <th className="px-4 py-3 text-left text-slate-300">Network</th>
+                <th className="px-4 py-3 text-left text-slate-300">Status</th>
+                <th className="px-4 py-3 text-left text-slate-300">Date</th>
+                <th className="px-4 py-3 text-left text-slate-300">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {withdrawals.map((w) => (
+                <tr key={w.id} className="border-t border-slate-700">
+                  <td className="px-4 py-3 text-white">{w.user_id?.slice(0, 8)}...</td>
+                  <td className="px-4 py-3 text-white">${w.amount}</td>
+                  <td className="px-4 py-3 text-slate-400 text-xs max-w-32 truncate">{w.wallet_address}</td>
+                  <td className="px-4 py-3 text-white">{w.network}</td>
+                  <td className="px-4 py-3">
+                    <span className={`px-2 py-1 rounded text-xs ${
+                      w.status === "approved" ? "bg-green-500/20 text-green-400" :
+                      w.status === "pending" ? "bg-yellow-500/20 text-yellow-400" :
+                      "bg-red-500/20 text-red-400"
+                    }`}>{w.status}</span>
+                  </td>
+                  <td className="px-4 py-3 text-slate-400 text-xs">{new Date(w.created_at).toLocaleDateString()}</td>
+                  <td className="px-4 py-3">
+                    {w.status === "pending" && (
+                      <div className="flex gap-2">
+                        <button onClick={() => approve(w.id)} className="px-2 py-1 bg-green-600 hover:bg-green-700 text-white text-xs rounded">Approve</button>
+                        <button onClick={() => reject(w.id)} className="px-2 py-1 bg-red-600 hover:bg-red-700 text-white text-xs rounded">Reject</button>
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const AdminPaymentsPage = ({ store }) => {
+  const [payments, setPayments] = useState([]);
+  const [filter, setFilter] = useState("pending");
+
+  const loadPayments = useCallback(async () => {
+    try {
+      const res = await api.adminGetPayments(filter === "all" ? null : filter);
+      setPayments(res.data.payments || []);
+    } catch (e) {}
+  }, [filter]);
+
+  useEffect(() => { loadPayments(); }, [loadPayments]);
+
+  const confirm = async (id) => {
+    try {
+      await api.adminConfirmPayment(id);
+      loadPayments();
+      alert("Payment confirmed and balance added to user");
+    } catch (e) {}
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex justify-between items-center">
+        <h1 className="text-2xl font-bold text-white">Crypto Payments</h1>
+        <select
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          className="bg-slate-700 border border-slate-600 text-white rounded-lg px-3 py-2"
+        >
+          <option value="pending">Pending</option>
+          <option value="confirmed">Confirmed</option>
+          <option value="all">All</option>
+        </select>
+      </div>
+      <div className="bg-slate-800 rounded-xl border border-slate-700 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead className="bg-slate-700">
+              <tr>
+                <th className="px-4 py-3 text-left text-slate-300">User</th>
+                <th className="px-4 py-3 text-left text-slate-300">Amount</th>
+                <th className="px-4 py-3 text-left text-slate-300">Currency</th>
+                <th className="px-4 py-3 text-left text-slate-300">Network</th>
+                <th className="px-4 py-3 text-left text-slate-300">TX Hash</th>
+                <th className="px-4 py-3 text-left text-slate-300">Status</th>
+                <th className="px-4 py-3 text-left text-slate-300">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {payments.map((p) => (
+                <tr key={p.id} className="border-t border-slate-700">
+                  <td className="px-4 py-3 text-white">{p.user_id?.slice(0, 8)}...</td>
+                  <td className="px-4 py-3 text-white">${p.amount}</td>
+                  <td className="px-4 py-3 text-white">{p.currency}</td>
+                  <td className="px-4 py-3 text-white">{p.network}</td>
+                  <td className="px-4 py-3 text-slate-400 text-xs max-w-32 truncate">{p.tx_hash || "-"}</td>
+                  <td className="px-4 py-3">
+                    <span className={`px-2 py-1 rounded text-xs ${
+                      p.status === "confirmed" ? "bg-green-500/20 text-green-400" :
+                      "bg-yellow-500/20 text-yellow-400"
+                    }`}>{p.status}</span>
+                  </td>
+                  <td className="px-4 py-3">
+                    {p.status === "pending" && (
+                      <button onClick={() => confirm(p.id)} className="px-2 py-1 bg-green-600 hover:bg-green-700 text-white text-xs rounded">
+                        Confirm
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const AdminSettingsPage = ({ store }) => {
+  const [settings, setSettings] = useState({});
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const loadSettings = async () => {
+      try {
+        const res = await api.adminGetSettings();
+        setSettings(res.data);
+      } catch (e) {}
+    };
+    loadSettings();
+  }, []);
+
+  const saveSettings = async () => {
+    setLoading(true);
+    try {
+      await api.adminUpdateSettings(settings);
+      alert("Settings saved!");
+    } catch (e) {
+      alert("Failed to save settings");
+    }
+    setLoading(false);
+  };
+
+  return (
+    <div className="space-y-6">
+      <h1 className="text-2xl font-bold text-white">Platform Settings</h1>
+      
+      <div className="grid lg:grid-cols-2 gap-6">
+        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+          <h2 className="text-lg font-medium text-white mb-4">Crypto Wallet Addresses</h2>
+          <div className="space-y-4">
+            <div>
+              <label className="block text-slate-400 text-sm mb-1">USDT TRC20 Address</label>
+              <input
+                type="text"
+                value={settings.usdt_trc20_address || ""}
+                onChange={(e) => setSettings({ ...settings, usdt_trc20_address: e.target.value })}
+                className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-3 py-2"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-400 text-sm mb-1">USDT ERC20 Address</label>
+              <input
+                type="text"
+                value={settings.usdt_erc20_address || ""}
+                onChange={(e) => setSettings({ ...settings, usdt_erc20_address: e.target.value })}
+                className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-3 py-2"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-400 text-sm mb-1">BTC Address</label>
+              <input
+                type="text"
+                value={settings.btc_address || ""}
+                onChange={(e) => setSettings({ ...settings, btc_address: e.target.value })}
+                className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-3 py-2"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-400 text-sm mb-1">ETH Address</label>
+              <input
+                type="text"
+                value={settings.eth_address || ""}
+                onChange={(e) => setSettings({ ...settings, eth_address: e.target.value })}
+                className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-3 py-2"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+          <h2 className="text-lg font-medium text-white mb-4">Withdrawal Settings</h2>
+          <div className="space-y-4">
+            <div>
+              <label className="block text-slate-400 text-sm mb-1">Minimum Withdrawal ($)</label>
+              <input
+                type="number"
+                value={settings.min_withdrawal || 10}
+                onChange={(e) => setSettings({ ...settings, min_withdrawal: parseFloat(e.target.value) })}
+                className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-3 py-2"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-400 text-sm mb-1">Withdrawal Fee (%)</label>
+              <input
+                type="number"
+                value={settings.withdrawal_fee_percent || 1}
+                onChange={(e) => setSettings({ ...settings, withdrawal_fee_percent: parseFloat(e.target.value) })}
+                className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-3 py-2"
+                step="0.1"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-400 text-sm mb-1">Fixed Fee ($)</label>
+              <input
+                type="number"
+                value={settings.withdrawal_fee_fixed || 1}
+                onChange={(e) => setSettings({ ...settings, withdrawal_fee_fixed: parseFloat(e.target.value) })}
+                className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-3 py-2"
+                step="0.1"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-400 text-sm mb-1">Default MT5 Server</label>
+              <input
+                type="text"
+                value={settings.default_mt5_server || ""}
+                onChange={(e) => setSettings({ ...settings, default_mt5_server: e.target.value })}
+                className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-3 py-2"
+                placeholder="e.g., MetaQuotes-Demo"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <button
+        onClick={saveSettings}
+        disabled={loading}
+        className="px-6 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-600 text-white rounded-lg transition-colors"
+      >
+        {loading ? "Saving..." : "Save All Settings"}
+      </button>
+    </div>
+  );
+};
 
 export default App;
