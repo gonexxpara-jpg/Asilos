@@ -38,6 +38,19 @@ import {
   Upload,
   Link,
   Unlink,
+  Globe,
+  Cpu,
+  LineChart,
+  PieChart,
+  Bot,
+  Sparkles,
+  Star,
+  Award,
+  Rocket,
+  ChevronDown,
+  ArrowRight,
+  LayoutDashboard,
+  Edit3,
 } from "lucide-react";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
