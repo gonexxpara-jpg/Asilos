@@ -100,11 +100,12 @@ const api = {
 };
 
 // Components
-const Sidebar = ({ activeTab, setActiveTab, sidebarOpen, setSidebarOpen }) => {
+const Sidebar = ({ activeTab, setActiveTab, sidebarOpen, setSidebarOpen, botActive }) => {
   const tabs = [
     { id: "dashboard", label: "Dashboard", icon: BarChart3 },
-    { id: "signals", label: "Signals", icon: Zap },
-    { id: "trades", label: "Trades", icon: Activity },
+    { id: "bot", label: "Auto Bot", icon: Zap, highlight: botActive },
+    { id: "signals", label: "Signals", icon: Activity },
+    { id: "trades", label: "Trades", icon: Target },
     { id: "copytrade", label: "Copy Trade", icon: Copy },
     { id: "referrals", label: "Referrals", icon: Gift },
     { id: "licenses", label: "Licenses", icon: Key },
