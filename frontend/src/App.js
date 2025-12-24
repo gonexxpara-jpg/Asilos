@@ -361,6 +361,11 @@ const SignalCard = ({ signal, onExecute }) => (
         >
           {signal.direction}
         </span>
+        {signal.confirmation && (
+          <span className="px-2 py-0.5 rounded text-xs font-medium bg-purple-500/20 text-purple-400 font-mono">
+            {signal.confirmation}
+          </span>
+        )}
       </div>
       <div className="flex items-center gap-1">
         <Target className="w-4 h-4 text-blue-400" />
@@ -381,6 +386,21 @@ const SignalCard = ({ signal, onExecute }) => (
         <p className="text-green-400">{signal.take_profit?.toFixed(5)}</p>
       </div>
     </div>
+    {/* CRT & TBS indicators */}
+    {(signal.crt || signal.tbs) && (
+      <div className="flex items-center gap-2 mb-3 text-xs">
+        {signal.crt && (
+          <span className="px-2 py-0.5 bg-orange-500/20 text-orange-400 rounded">
+            CRT {signal.crt.multiplier}x
+          </span>
+        )}
+        {signal.tbs && (
+          <span className="px-2 py-0.5 bg-cyan-500/20 text-cyan-400 rounded">
+            TBS ✓
+          </span>
+        )}
+      </div>
+    )}
     <div className="flex items-center justify-between">
       <span className="text-xs text-slate-400">RR: {signal.risk_reward}:1</span>
       {onExecute && (
