@@ -203,6 +203,7 @@ const Sidebar = ({ activeTab, setActiveTab, sidebarOpen, setSidebarOpen, botActi
     { id: "admin-users", label: "Manage Users", icon: Users },
     { id: "admin-withdrawals", label: "Withdrawals", icon: Download },
     { id: "admin-payments", label: "Payments", icon: CreditCard },
+    { id: "admin-landing", label: "Edit Landing Page", icon: Edit3 },
     { id: "admin-settings", label: "Platform Settings", icon: Settings },
   ];
 
