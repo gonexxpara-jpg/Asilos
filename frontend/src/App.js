@@ -154,11 +154,16 @@ const Sidebar = ({ activeTab, setActiveTab, sidebarOpen, setSidebarOpen, botActi
               className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all ${
                 activeTab === tab.id
                   ? "bg-blue-600 text-white"
+                  : tab.highlight
+                  ? "text-green-400 hover:text-white hover:bg-slate-800 animate-pulse"
                   : "text-slate-400 hover:text-white hover:bg-slate-800"
               }`}
             >
-              <tab.icon className="w-5 h-5" />
+              <tab.icon className={`w-5 h-5 ${tab.highlight ? "text-green-400" : ""}`} />
               {tab.label}
+              {tab.highlight && (
+                <span className="ml-auto w-2 h-2 bg-green-400 rounded-full animate-pulse" />
+              )}
             </button>
           ))}
         </nav>
