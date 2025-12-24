@@ -996,7 +996,8 @@ async def get_mt5_status():
     return {
         "mode": mt5_handler.mode,
         "connected": mt5_handler.is_connected(),
-        "positions": mt5_handler.get_positions()
+        "positions": mt5_handler.get_positions(),
+        "config": mt5_handler.get_config()
     }
 
 # Dashboard Stats
