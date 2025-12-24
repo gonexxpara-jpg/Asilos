@@ -801,7 +801,490 @@ async def calculate_referral_rewards(profit: float, user_id: str) -> Dict[str, f
 
 @api_router.get("/")
 async def root():
-    return {"message": "Smart Trading Platform API", "version": "1.0.0"}
+    return {"message": "Dealpha Trading Platform API", "version": "2.0.0"}
+
+# ============ AUTH ENDPOINTS ============
+
+@api_router.post("/auth/signup")
+async def signup(username: str, email: str, password: str, referred_by: Optional[str] = None):
+    """Register a new user"""
+    # Check if email exists
+    existing = await db.users.find_one({"email": email.lower()})
+    if existing:
+        raise HTTPException(status_code=400, detail="Email already registered")
+    
+    # Check if username exists
+    existing_username = await db.users.find_one({"username": username})
+    if existing_username:
+        raise HTTPException(status_code=400, detail="Username already taken")
+    
+    # Create user
+    user = User(
+        username=username,
+        email=email.lower(),
+        password_hash=get_password_hash(password),
+        referred_by=referred_by
+    )
+    
+    user_dict = user.model_dump()
+    user_dict["created_at"] = user_dict["created_at"].isoformat()
+    await db.users.insert_one(user_dict)
+    
+    # Create token
+    token = create_access_token({"sub": user.id, "email": email})
+    
+    # Remove sensitive data
+    user_dict.pop("password_hash", None)
+    user_dict.pop("_id", None)
+    
+    return {
+        "success": True,
+        "token": token,
+        "user": user_dict
+    }
+
+@api_router.post("/auth/login")
+async def login(email: str, password: str):
+    """Login user or admin"""
+    email_lower = email.lower()
+    
+    # Check for admin login
+    if email_lower == ADMIN_EMAIL.lower():
+        if password == ADMIN_PASSWORD:
+            # Check if admin exists in DB
+            admin = await db.users.find_one({"email": email_lower, "is_admin": True})
+            if not admin:
+                # Create admin user
+                admin_user = User(
+                    username="Admin",
+                    email=email_lower,
+                    password_hash=get_password_hash(password),
+                    is_admin=True,
+                    balance=0
+                )
+                admin_dict = admin_user.model_dump()
+                admin_dict["created_at"] = admin_dict["created_at"].isoformat()
+                await db.users.insert_one(admin_dict)
+                admin = admin_dict
+            
+            token = create_access_token({"sub": admin["id"], "email": email_lower, "is_admin": True})
+            admin.pop("password_hash", None)
+            admin.pop("_id", None)
+            return {"success": True, "token": token, "user": admin, "is_admin": True}
+        else:
+            raise HTTPException(status_code=401, detail="Invalid admin credentials")
+    
+    # Regular user login
+    user = await db.users.find_one({"email": email_lower})
+    if not user:
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+    
+    if not verify_password(password, user.get("password_hash", "")):
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+    
+    if not user.get("active", True):
+        raise HTTPException(status_code=403, detail="Account is frozen")
+    
+    token = create_access_token({"sub": user["id"], "email": email_lower})
+    user.pop("password_hash", None)
+    user.pop("_id", None)
+    
+    return {"success": True, "token": token, "user": user, "is_admin": user.get("is_admin", False)}
+
+@api_router.get("/auth/me")
+async def get_me(user: dict = Depends(require_user)):
+    """Get current user"""
+    user.pop("password_hash", None)
+    return user
+
+@api_router.put("/auth/password")
+async def change_password(old_password: str, new_password: str, user: dict = Depends(require_user)):
+    """Change password"""
+    db_user = await db.users.find_one({"id": user["id"]})
+    if not verify_password(old_password, db_user.get("password_hash", "")):
+        raise HTTPException(status_code=400, detail="Invalid current password")
+    
+    await db.users.update_one(
+        {"id": user["id"]},
+        {"$set": {"password_hash": get_password_hash(new_password)}}
+    )
+    return {"success": True, "message": "Password changed"}
+
+# ============ ADMIN ENDPOINTS ============
+
+@api_router.get("/admin/users")
+async def admin_get_users(admin: dict = Depends(require_admin)):
+    """Get all users (admin only)"""
+    users = await db.users.find({}, {"_id": 0, "password_hash": 0}).to_list(1000)
+    return {"users": users, "total": len(users)}
+
+@api_router.post("/admin/users/{user_id}/freeze")
+async def admin_freeze_user(user_id: str, admin: dict = Depends(require_admin)):
+    """Freeze a user account"""
+    result = await db.users.update_one({"id": user_id}, {"$set": {"active": False}})
+    if result.modified_count == 0:
+        raise HTTPException(status_code=404, detail="User not found")
+    return {"success": True, "message": "User frozen"}
+
+@api_router.post("/admin/users/{user_id}/unfreeze")
+async def admin_unfreeze_user(user_id: str, admin: dict = Depends(require_admin)):
+    """Unfreeze a user account"""
+    result = await db.users.update_one({"id": user_id}, {"$set": {"active": True}})
+    if result.modified_count == 0:
+        raise HTTPException(status_code=404, detail="User not found")
+    return {"success": True, "message": "User unfrozen"}
+
+@api_router.put("/admin/users/{user_id}/balance")
+async def admin_update_balance(user_id: str, balance: float, admin: dict = Depends(require_admin)):
+    """Update user balance"""
+    result = await db.users.update_one({"id": user_id}, {"$set": {"balance": balance}})
+    if result.modified_count == 0:
+        raise HTTPException(status_code=404, detail="User not found")
+    return {"success": True, "message": "Balance updated"}
+
+@api_router.get("/admin/settings")
+async def admin_get_settings(admin: dict = Depends(require_admin)):
+    """Get platform settings"""
+    settings = await db.platform_settings.find_one({"id": "platform_settings"}, {"_id": 0})
+    if not settings:
+        settings = PlatformSettings().model_dump()
+        settings["updated_at"] = settings["updated_at"].isoformat()
+        await db.platform_settings.insert_one(settings)
+    return settings
+
+@api_router.put("/admin/settings")
+async def admin_update_settings(
+    usdt_trc20_address: Optional[str] = None,
+    usdt_erc20_address: Optional[str] = None,
+    btc_address: Optional[str] = None,
+    eth_address: Optional[str] = None,
+    min_withdrawal: Optional[float] = None,
+    withdrawal_fee_percent: Optional[float] = None,
+    withdrawal_fee_fixed: Optional[float] = None,
+    auto_approve_below: Optional[float] = None,
+    default_mt5_server: Optional[str] = None,
+    admin: dict = Depends(require_admin)
+):
+    """Update platform settings"""
+    updates = {"updated_at": datetime.now(timezone.utc).isoformat()}
+    if usdt_trc20_address is not None:
+        updates["usdt_trc20_address"] = usdt_trc20_address
+    if usdt_erc20_address is not None:
+        updates["usdt_erc20_address"] = usdt_erc20_address
+    if btc_address is not None:
+        updates["btc_address"] = btc_address
+    if eth_address is not None:
+        updates["eth_address"] = eth_address
+    if min_withdrawal is not None:
+        updates["min_withdrawal"] = min_withdrawal
+    if withdrawal_fee_percent is not None:
+        updates["withdrawal_fee_percent"] = withdrawal_fee_percent
+    if withdrawal_fee_fixed is not None:
+        updates["withdrawal_fee_fixed"] = withdrawal_fee_fixed
+    if auto_approve_below is not None:
+        updates["auto_approve_below"] = auto_approve_below
+    if default_mt5_server is not None:
+        updates["default_mt5_server"] = default_mt5_server
+    
+    await db.platform_settings.update_one(
+        {"id": "platform_settings"},
+        {"$set": updates},
+        upsert=True
+    )
+    return {"success": True, "message": "Settings updated"}
+
+@api_router.get("/admin/withdrawals")
+async def admin_get_withdrawals(status: Optional[str] = None, admin: dict = Depends(require_admin)):
+    """Get all withdrawal requests"""
+    query = {}
+    if status:
+        query["status"] = status
+    withdrawals = await db.withdrawals.find(query, {"_id": 0}).sort("created_at", -1).to_list(500)
+    return {"withdrawals": withdrawals}
+
+@api_router.post("/admin/withdrawals/{withdrawal_id}/approve")
+async def admin_approve_withdrawal(withdrawal_id: str, tx_hash: Optional[str] = None, admin: dict = Depends(require_admin)):
+    """Approve a withdrawal request"""
+    withdrawal = await db.withdrawals.find_one({"id": withdrawal_id})
+    if not withdrawal:
+        raise HTTPException(status_code=404, detail="Withdrawal not found")
+    
+    if withdrawal["status"] != "pending":
+        raise HTTPException(status_code=400, detail="Withdrawal already processed")
+    
+    # Update withdrawal status
+    await db.withdrawals.update_one(
+        {"id": withdrawal_id},
+        {"$set": {
+            "status": "approved",
+            "tx_hash": tx_hash,
+            "processed_at": datetime.now(timezone.utc).isoformat()
+        }}
+    )
+    
+    return {"success": True, "message": "Withdrawal approved"}
+
+@api_router.post("/admin/withdrawals/{withdrawal_id}/reject")
+async def admin_reject_withdrawal(withdrawal_id: str, reason: str, admin: dict = Depends(require_admin)):
+    """Reject a withdrawal request"""
+    withdrawal = await db.withdrawals.find_one({"id": withdrawal_id})
+    if not withdrawal:
+        raise HTTPException(status_code=404, detail="Withdrawal not found")
+    
+    if withdrawal["status"] != "pending":
+        raise HTTPException(status_code=400, detail="Withdrawal already processed")
+    
+    # Refund the amount to user
+    await db.users.update_one(
+        {"id": withdrawal["user_id"]},
+        {"$inc": {"reward": withdrawal["amount"]}}
+    )
+    
+    # Update withdrawal status
+    await db.withdrawals.update_one(
+        {"id": withdrawal_id},
+        {"$set": {
+            "status": "rejected",
+            "admin_note": reason,
+            "processed_at": datetime.now(timezone.utc).isoformat()
+        }}
+    )
+    
+    return {"success": True, "message": "Withdrawal rejected and refunded"}
+
+@api_router.get("/admin/payments")
+async def admin_get_payments(status: Optional[str] = None, admin: dict = Depends(require_admin)):
+    """Get all crypto payments"""
+    query = {}
+    if status:
+        query["status"] = status
+    payments = await db.crypto_payments.find(query, {"_id": 0}).sort("created_at", -1).to_list(500)
+    return {"payments": payments}
+
+@api_router.post("/admin/payments/{payment_id}/confirm")
+async def admin_confirm_payment(payment_id: str, admin: dict = Depends(require_admin)):
+    """Confirm a crypto payment"""
+    payment = await db.crypto_payments.find_one({"id": payment_id})
+    if not payment:
+        raise HTTPException(status_code=404, detail="Payment not found")
+    
+    if payment["status"] != "pending":
+        raise HTTPException(status_code=400, detail="Payment already processed")
+    
+    # Add balance to user
+    await db.users.update_one(
+        {"id": payment["user_id"]},
+        {"$inc": {"balance": payment["amount"]}}
+    )
+    
+    # Update payment status
+    await db.crypto_payments.update_one(
+        {"id": payment_id},
+        {"$set": {"status": "confirmed"}}
+    )
+    
+    return {"success": True, "message": "Payment confirmed"}
+
+@api_router.get("/admin/stats")
+async def admin_get_stats(admin: dict = Depends(require_admin)):
+    """Get admin dashboard stats"""
+    total_users = await db.users.count_documents({"is_admin": {"$ne": True}})
+    active_users = await db.users.count_documents({"active": True, "is_admin": {"$ne": True}})
+    total_trades = await db.trades.count_documents({})
+    pending_withdrawals = await db.withdrawals.count_documents({"status": "pending"})
+    pending_payments = await db.crypto_payments.count_documents({"status": "pending"})
+    
+    # Calculate total volume
+    trades = await db.trades.find({}, {"lot_size": 1, "entry_price": 1}).to_list(10000)
+    total_volume = sum(t.get("lot_size", 0) * t.get("entry_price", 0) for t in trades)
+    
+    return {
+        "total_users": total_users,
+        "active_users": active_users,
+        "total_trades": total_trades,
+        "pending_withdrawals": pending_withdrawals,
+        "pending_payments": pending_payments,
+        "total_volume": round(total_volume, 2)
+    }
+
+# ============ CRYPTO PAYMENT ENDPOINTS ============
+
+@api_router.get("/payments/addresses")
+async def get_payment_addresses():
+    """Get crypto deposit addresses"""
+    settings = await db.platform_settings.find_one({"id": "platform_settings"}, {"_id": 0})
+    if not settings:
+        settings = {}
+    return {
+        "usdt_trc20": settings.get("usdt_trc20_address", ""),
+        "usdt_erc20": settings.get("usdt_erc20_address", ""),
+        "btc": settings.get("btc_address", ""),
+        "eth": settings.get("eth_address", "")
+    }
+
+@api_router.post("/payments/deposit")
+async def create_deposit(amount: float, currency: str = "USDT", network: str = "TRC20", tx_hash: Optional[str] = None, user: dict = Depends(require_user)):
+    """Create a deposit request"""
+    payment = CryptoPayment(
+        user_id=user["id"],
+        amount=amount,
+        currency=currency,
+        network=network,
+        tx_hash=tx_hash
+    )
+    
+    payment_dict = payment.model_dump()
+    payment_dict["created_at"] = payment_dict["created_at"].isoformat()
+    await db.crypto_payments.insert_one(payment_dict)
+    
+    return {"success": True, "payment": payment_dict}
+
+@api_router.get("/payments/history")
+async def get_payment_history(user: dict = Depends(require_user)):
+    """Get user's payment history"""
+    payments = await db.crypto_payments.find({"user_id": user["id"]}, {"_id": 0}).sort("created_at", -1).to_list(100)
+    return {"payments": payments}
+
+# ============ WITHDRAWAL ENDPOINTS ============
+
+@api_router.get("/withdrawals/settings")
+async def get_withdrawal_settings():
+    """Get withdrawal settings"""
+    settings = await db.platform_settings.find_one({"id": "platform_settings"}, {"_id": 0})
+    if not settings:
+        settings = PlatformSettings().model_dump()
+    return {
+        "min_withdrawal": settings.get("min_withdrawal", 10),
+        "fee_percent": settings.get("withdrawal_fee_percent", 1),
+        "fee_fixed": settings.get("withdrawal_fee_fixed", 1),
+        "networks": ["TRC20", "ERC20", "BTC", "ETH"]
+    }
+
+@api_router.post("/withdrawals/request")
+async def create_withdrawal(amount: float, wallet_address: str, network: str = "TRC20", user: dict = Depends(require_user)):
+    """Create a withdrawal request"""
+    # Get settings
+    settings = await db.platform_settings.find_one({"id": "platform_settings"})
+    min_withdrawal = settings.get("min_withdrawal", 10) if settings else 10
+    fee_percent = settings.get("withdrawal_fee_percent", 1) if settings else 1
+    fee_fixed = settings.get("withdrawal_fee_fixed", 1) if settings else 1
+    
+    # Validate amount
+    if amount < min_withdrawal:
+        raise HTTPException(status_code=400, detail=f"Minimum withdrawal is ${min_withdrawal}")
+    
+    # Calculate fee
+    fee = (amount * fee_percent / 100) + fee_fixed
+    total_deduct = amount + fee
+    
+    # Check balance (from reward + profit)
+    available = user.get("reward", 0) + user.get("profit", 0)
+    if total_deduct > available:
+        raise HTTPException(status_code=400, detail=f"Insufficient balance. Available: ${available:.2f}")
+    
+    # Deduct from user
+    remaining = total_deduct
+    updates = {}
+    
+    if remaining > 0 and user.get("reward", 0) > 0:
+        deduct = min(remaining, user.get("reward", 0))
+        updates["reward"] = user.get("reward", 0) - deduct
+        remaining -= deduct
+    
+    if remaining > 0 and user.get("profit", 0) > 0:
+        deduct = min(remaining, user.get("profit", 0))
+        updates["profit"] = user.get("profit", 0) - deduct
+        remaining -= deduct
+    
+    await db.users.update_one({"id": user["id"]}, {"$set": updates})
+    
+    # Create withdrawal request
+    withdrawal = WithdrawalRequest(
+        user_id=user["id"],
+        amount=amount,
+        wallet_address=wallet_address,
+        network=network
+    )
+    
+    withdrawal_dict = withdrawal.model_dump()
+    withdrawal_dict["created_at"] = withdrawal_dict["created_at"].isoformat()
+    withdrawal_dict["fee"] = fee
+    await db.withdrawals.insert_one(withdrawal_dict)
+    
+    return {
+        "success": True,
+        "withdrawal": withdrawal_dict,
+        "fee": fee,
+        "net_amount": amount
+    }
+
+@api_router.get("/withdrawals/history")
+async def get_withdrawal_history(user: dict = Depends(require_user)):
+    """Get user's withdrawal history"""
+    withdrawals = await db.withdrawals.find({"user_id": user["id"]}, {"_id": 0}).sort("created_at", -1).to_list(100)
+    return {"withdrawals": withdrawals}
+
+# ============ USER MT5 SETTINGS ============
+
+@api_router.get("/mt5/user-settings")
+async def get_user_mt5_settings(user: dict = Depends(require_user)):
+    """Get user's MT5 settings"""
+    return {
+        "server": user.get("mt5_server", ""),
+        "login": user.get("mt5_login", ""),
+        "password_set": bool(user.get("mt5_password")),
+        "connected": user.get("mt5_connected", False)
+    }
+
+@api_router.put("/mt5/user-settings")
+async def update_user_mt5_settings(
+    server: Optional[str] = None,
+    login: Optional[str] = None,
+    password: Optional[str] = None,
+    user: dict = Depends(require_user)
+):
+    """Update user's MT5 settings"""
+    updates = {}
+    if server is not None:
+        updates["mt5_server"] = server
+    if login is not None:
+        updates["mt5_login"] = login
+    if password is not None:
+        updates["mt5_password"] = password
+    
+    if updates:
+        await db.users.update_one({"id": user["id"]}, {"$set": updates})
+    
+    return {"success": True, "message": "MT5 settings updated"}
+
+@api_router.post("/mt5/connect")
+async def connect_user_mt5(user: dict = Depends(require_user)):
+    """Connect user's MT5 account"""
+    if not user.get("mt5_server") or not user.get("mt5_login") or not user.get("mt5_password"):
+        raise HTTPException(status_code=400, detail="MT5 settings not configured")
+    
+    # In mock mode, just mark as connected
+    # In live mode, would actually connect to MT5
+    await db.users.update_one({"id": user["id"]}, {"$set": {"mt5_connected": True}})
+    
+    return {"success": True, "message": "MT5 connected (mock mode)"}
+
+@api_router.post("/mt5/disconnect")
+async def disconnect_user_mt5(user: dict = Depends(require_user)):
+    """Disconnect user's MT5 account"""
+    await db.users.update_one({"id": user["id"]}, {"$set": {"mt5_connected": False}})
+    return {"success": True, "message": "MT5 disconnected"}
+
+# ============ USER WITHDRAWAL WALLET SETTINGS ============
+
+@api_router.put("/user/withdrawal-wallet")
+async def update_withdrawal_wallet(wallet_address: str, network: str = "TRC20", user: dict = Depends(require_user)):
+    """Update user's withdrawal wallet"""
+    await db.users.update_one(
+        {"id": user["id"]},
+        {"$set": {"withdrawal_wallet": wallet_address, "withdrawal_network": network}}
+    )
+    return {"success": True, "message": "Withdrawal wallet updated"}
 
 # Market Data Endpoints
 @api_router.get("/market-data/{symbol}")
