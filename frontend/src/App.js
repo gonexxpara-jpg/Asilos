@@ -4129,4 +4129,238 @@ const AdminLandingPage = ({ store }) => {
   );
 };
 
+// ============ ADMIN RANKING SETTINGS PAGE ============
+const AdminRankingsPage = ({ store }) => {
+  const [settings, setSettings] = useState({
+    bronze_min: 1,
+    bronze_max: 5,
+    silver_min: 6,
+    silver_max: 15,
+    gold_min: 16,
+    gold_max: 30,
+    platinum_min: 31,
+    platinum_max: 50,
+    diamond_min: 51,
+    bronze_reward: 10,
+    silver_reward: 25,
+    gold_reward: 50,
+    platinum_reward: 100,
+    diamond_reward: 200,
+    enabled: true,
+    auto_distribute_rewards: true,
+  });
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    const loadSettings = async () => {
+      setLoading(true);
+      try {
+        const res = await api.adminGetRankingSettings();
+        setSettings(res.data);
+      } catch (error) {
+        console.error("Error loading ranking settings:", error);
+      }
+      setLoading(false);
+    };
+    loadSettings();
+  }, []);
+
+  const saveSettings = async () => {
+    setSaving(true);
+    try {
+      await api.adminUpdateRankingSettings(settings);
+      alert("Ranking settings saved successfully!");
+    } catch (error) {
+      console.error("Error saving settings:", error);
+      alert("Failed to save settings");
+    }
+    setSaving(false);
+  };
+
+  const tierColors = {
+    bronze: "from-amber-700 to-amber-900",
+    silver: "from-slate-400 to-slate-600",
+    gold: "from-yellow-500 to-yellow-700",
+    platinum: "from-cyan-400 to-cyan-600",
+    diamond: "from-purple-500 to-pink-500",
+  };
+
+  const tierIcons = {
+    bronze: "🥉",
+    silver: "🥈",
+    gold: "🥇",
+    platinum: "💎",
+    diamond: "👑",
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <RefreshCw className="w-8 h-8 text-blue-400 animate-spin" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold text-white flex items-center gap-2">
+          <Trophy className="w-6 h-6 text-yellow-400" />
+          Ranking Settings
+        </h1>
+        <button
+          onClick={saveSettings}
+          disabled={saving}
+          className="flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 disabled:bg-slate-600 text-white rounded-lg transition-colors"
+        >
+          {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
+          Save Settings
+        </button>
+      </div>
+
+      {/* System Settings */}
+      <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+        <h2 className="text-lg font-medium text-white mb-4 flex items-center gap-2">
+          <Settings className="w-5 h-5 text-blue-400" />
+          System Settings
+        </h2>
+        <div className="grid md:grid-cols-2 gap-4">
+          <label className="flex items-center gap-3 p-4 bg-slate-700/50 rounded-lg cursor-pointer">
+            <input
+              type="checkbox"
+              checked={settings.enabled}
+              onChange={(e) => setSettings({ ...settings, enabled: e.target.checked })}
+              className="w-5 h-5 rounded border-slate-500 text-blue-600 focus:ring-blue-500"
+            />
+            <div>
+              <p className="text-white font-medium">Enable Ranking System</p>
+              <p className="text-slate-400 text-sm">Allow users to view and claim ranking rewards</p>
+            </div>
+          </label>
+          <label className="flex items-center gap-3 p-4 bg-slate-700/50 rounded-lg cursor-pointer">
+            <input
+              type="checkbox"
+              checked={settings.auto_distribute_rewards}
+              onChange={(e) => setSettings({ ...settings, auto_distribute_rewards: e.target.checked })}
+              className="w-5 h-5 rounded border-slate-500 text-blue-600 focus:ring-blue-500"
+            />
+            <div>
+              <p className="text-white font-medium">Auto Distribute Rewards</p>
+              <p className="text-slate-400 text-sm">Automatically credit rewards when tier is achieved</p>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      {/* Tier Configuration */}
+      <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+        <h2 className="text-lg font-medium text-white mb-4 flex items-center gap-2">
+          <Crown className="w-5 h-5 text-yellow-400" />
+          Tier Configuration
+        </h2>
+        <p className="text-slate-400 text-sm mb-4">
+          Set the minimum downline subscriptions required for each tier and the bonus reward amount.
+        </p>
+
+        <div className="space-y-4">
+          {["bronze", "silver", "gold", "platinum", "diamond"].map((tier) => (
+            <div
+              key={tier}
+              className={`p-4 rounded-xl bg-gradient-to-r ${tierColors[tier]} border border-white/10`}
+            >
+              <div className="flex items-center gap-3 mb-4">
+                <span className="text-3xl">{tierIcons[tier]}</span>
+                <h3 className="text-xl font-bold text-white uppercase">{tier}</h3>
+              </div>
+              <div className="grid md:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-white/70 text-sm mb-1">Min Subscriptions</label>
+                  <input
+                    type="number"
+                    value={settings[`${tier}_min`]}
+                    onChange={(e) => setSettings({ ...settings, [`${tier}_min`]: parseInt(e.target.value) || 0 })}
+                    className="w-full bg-black/30 border border-white/20 text-white rounded-lg px-3 py-2"
+                    min="0"
+                  />
+                </div>
+                {tier !== "diamond" && (
+                  <div>
+                    <label className="block text-white/70 text-sm mb-1">Max Subscriptions</label>
+                    <input
+                      type="number"
+                      value={settings[`${tier}_max`]}
+                      onChange={(e) => setSettings({ ...settings, [`${tier}_max`]: parseInt(e.target.value) || 0 })}
+                      className="w-full bg-black/30 border border-white/20 text-white rounded-lg px-3 py-2"
+                      min="0"
+                    />
+                  </div>
+                )}
+                {tier === "diamond" && (
+                  <div>
+                    <label className="block text-white/70 text-sm mb-1">Max Subscriptions</label>
+                    <input
+                      type="text"
+                      value="Unlimited"
+                      disabled
+                      className="w-full bg-black/30 border border-white/20 text-white/50 rounded-lg px-3 py-2"
+                    />
+                  </div>
+                )}
+                <div>
+                  <label className="block text-white/70 text-sm mb-1">Reward Amount ($)</label>
+                  <input
+                    type="number"
+                    value={settings[`${tier}_reward`]}
+                    onChange={(e) => setSettings({ ...settings, [`${tier}_reward`]: parseFloat(e.target.value) || 0 })}
+                    className="w-full bg-black/30 border border-white/20 text-white rounded-lg px-3 py-2"
+                    min="0"
+                    step="0.01"
+                  />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Preview */}
+      <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+        <h2 className="text-lg font-medium text-white mb-4 flex items-center gap-2">
+          <Eye className="w-5 h-5 text-blue-400" />
+          Current Configuration Preview
+        </h2>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-slate-700">
+                <th className="text-left py-2 px-3 text-slate-400 font-medium">Tier</th>
+                <th className="text-left py-2 px-3 text-slate-400 font-medium">Subscriptions Required</th>
+                <th className="text-left py-2 px-3 text-slate-400 font-medium">Reward</th>
+              </tr>
+            </thead>
+            <tbody>
+              {["bronze", "silver", "gold", "platinum", "diamond"].map((tier) => (
+                <tr key={tier} className="border-b border-slate-700/50">
+                  <td className="py-3 px-3">
+                    <span className="flex items-center gap-2 text-white font-medium">
+                      {tierIcons[tier]} {tier.toUpperCase()}
+                    </span>
+                  </td>
+                  <td className="py-3 px-3 text-slate-300">
+                    {settings[`${tier}_min`]} - {tier === "diamond" ? "∞" : settings[`${tier}_max`]} subscriptions
+                  </td>
+                  <td className="py-3 px-3 text-green-400 font-medium">
+                    ${settings[`${tier}_reward`]}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 export default App;
