@@ -1258,7 +1258,331 @@ async def get_dashboard_stats():
         "open_trades": open_trades,
         "total_signals": total_signals,
         "profitable_trades": profitable_trades,
-        "mt5_mode": mt5_handler.mode
+        "mt5_mode": mt5_handler.mode,
+        "bot_active": trading_bot.active
+    }
+
+# ============ AUTO-TRADING BOT ENDPOINTS ============
+
+async def scan_symbol_for_signal(symbol: str, source: str = "mock") -> Optional[Dict]:
+    """Scan a single symbol for trading signals"""
+    try:
+        if source == "yahoo":
+            candles = await fetch_yahoo_data(symbol)
+        elif source == "twelvedata":
+            candles = await fetch_twelve_data(symbol)
+        else:
+            candles = generate_mock_candles(symbol)
+        
+        if not candles or len(candles) < 10:
+            candles = generate_mock_candles(symbol)
+        
+        # Generate signal using advanced analysis
+        signal_data = generate_trade_signal_advanced(candles)
+        
+        if signal_data:
+            return {
+                "symbol": symbol,
+                "signal": signal_data,
+                "timestamp": datetime.now(timezone.utc).isoformat()
+            }
+        return None
+    except Exception as e:
+        logger.error(f"Error scanning {symbol}: {e}")
+        return None
+
+async def execute_auto_trade(user_id: str, signal_data: Dict, symbol: str) -> Optional[Dict]:
+    """Execute a trade automatically based on signal"""
+    try:
+        user = await db.users.find_one({"id": user_id})
+        if not user:
+            return {"error": "User not found"}
+        
+        # Check max positions
+        open_trades = await db.trades.count_documents({"user_id": user_id, "status": "open"})
+        if open_trades >= trading_bot.max_positions:
+            return {"error": "Max positions reached", "open_trades": open_trades}
+        
+        # Check drawdown
+        start_balance = user.get("balance", 10000)
+        current_balance = start_balance + user.get("profit", 0)
+        if not drawdown_guard(start_balance, current_balance):
+            return {"error": "Max drawdown reached"}
+        
+        # Calculate lot size
+        entry = signal_data["entry"]
+        stop_loss = signal_data["stop_loss"]
+        lot_size = position_size(current_balance, trading_bot.risk_percent, abs(entry - stop_loss) * 10000)
+        
+        # Execute trade via MT5 handler
+        result = mt5_handler.execute_trade(
+            symbol, lot_size, signal_data["direction"],
+            stop_loss, signal_data["take_profit"], entry
+        )
+        
+        # Save trade to database
+        trade = Trade(
+            user_id=user_id,
+            symbol=symbol,
+            direction=signal_data["direction"],
+            lot_size=lot_size,
+            entry_price=entry,
+            stop_loss=stop_loss,
+            take_profit=signal_data["take_profit"],
+            current_price=entry
+        )
+        
+        trade_dict = trade.model_dump()
+        trade_dict["opened_at"] = trade_dict["opened_at"].isoformat()
+        trade_dict["mt5_result"] = result
+        trade_dict["auto_trade"] = True
+        trade_dict["ai_score"] = signal_data["ai_score"]
+        trade_dict["confirmation"] = signal_data.get("confirmation", "SMC")
+        await db.trades.insert_one(trade_dict)
+        
+        # Save signal
+        signal_record = TradeSignal(
+            symbol=symbol,
+            direction=signal_data["direction"],
+            entry=entry,
+            stop_loss=stop_loss,
+            take_profit=signal_data["take_profit"],
+            ai_score=signal_data["ai_score"],
+            structure=signal_data["structure"],
+            liquidity=signal_data.get("liquidity"),
+            crt=signal_data.get("crt"),
+            tbs=signal_data.get("tbs", False),
+            risk_reward=signal_data["rr"],
+            lot_size=lot_size,
+            confirmation=signal_data.get("confirmation", "SMC"),
+            status="executed"
+        )
+        signal_dict = signal_record.model_dump()
+        signal_dict["timestamp"] = signal_dict["timestamp"].isoformat()
+        signal_dict["auto_executed"] = True
+        await db.signals.insert_one(signal_dict)
+        
+        trading_bot.trades_opened += 1
+        
+        return {
+            "success": True,
+            "trade_id": trade.id,
+            "symbol": symbol,
+            "direction": signal_data["direction"],
+            "lot_size": lot_size,
+            "ai_score": signal_data["ai_score"]
+        }
+        
+    except Exception as e:
+        logger.error(f"Error executing auto trade: {e}")
+        return {"error": str(e)}
+
+async def run_scanner_loop():
+    """Background scanner loop"""
+    while trading_bot.active:
+        try:
+            if not trading_bot.user_id:
+                await asyncio.sleep(5)
+                continue
+            
+            current_hour = datetime.now(timezone.utc).hour
+            
+            # Check kill zone
+            if not kill_zone(current_hour):
+                trading_bot.scan_results.append({
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "status": "skipped",
+                    "reason": f"Outside kill zone (hour: {current_hour})"
+                })
+                await asyncio.sleep(trading_bot.scan_interval)
+                continue
+            
+            scan_result = {
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "symbols_scanned": 0,
+                "signals_found": 0,
+                "trades_executed": 0,
+                "details": []
+            }
+            
+            for symbol in trading_bot.symbols:
+                result = await scan_symbol_for_signal(symbol, trading_bot.data_source)
+                scan_result["symbols_scanned"] += 1
+                
+                if result and result["signal"]:
+                    signal = result["signal"]
+                    ai_score = signal.get("ai_score", 0)
+                    
+                    detail = {
+                        "symbol": symbol,
+                        "ai_score": ai_score,
+                        "direction": signal.get("direction"),
+                        "confirmation": signal.get("confirmation")
+                    }
+                    
+                    # Check if signal meets threshold
+                    if ai_score >= trading_bot.ai_threshold:
+                        scan_result["signals_found"] += 1
+                        
+                        # Execute trade
+                        trade_result = await execute_auto_trade(
+                            trading_bot.user_id, signal, symbol
+                        )
+                        
+                        if trade_result and trade_result.get("success"):
+                            scan_result["trades_executed"] += 1
+                            detail["trade_executed"] = True
+                            detail["trade_id"] = trade_result.get("trade_id")
+                        else:
+                            detail["trade_executed"] = False
+                            detail["trade_error"] = trade_result.get("error") if trade_result else "Unknown error"
+                    else:
+                        detail["below_threshold"] = True
+                    
+                    scan_result["details"].append(detail)
+            
+            trading_bot.last_scan = datetime.now(timezone.utc)
+            trading_bot.scan_results.append(scan_result)
+            
+            # Keep only last 50 results
+            if len(trading_bot.scan_results) > 50:
+                trading_bot.scan_results = trading_bot.scan_results[-50:]
+            
+            logger.info(f"Scan complete: {scan_result['signals_found']} signals, {scan_result['trades_executed']} trades")
+            
+        except Exception as e:
+            logger.error(f"Scanner error: {e}")
+            trading_bot.scan_results.append({
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "status": "error",
+                "error": str(e)
+            })
+        
+        await asyncio.sleep(trading_bot.scan_interval)
+
+@api_router.get("/bot/status")
+async def get_bot_status():
+    """Get trading bot status"""
+    return trading_bot.get_status()
+
+@api_router.post("/bot/start")
+async def start_bot(
+    user_id: str,
+    symbols: str = "EURUSD,GBPUSD,USDJPY,XAUUSD",
+    ai_threshold: int = 70,
+    scan_interval: int = 60,
+    max_positions: int = 5,
+    risk_percent: float = 1.0,
+    data_source: str = "mock",
+    background_tasks: BackgroundTasks = None
+):
+    """Start the auto-trading bot"""
+    if trading_bot.active:
+        return {"error": "Bot is already running", "status": trading_bot.get_status()}
+    
+    # Verify user exists
+    user = await db.users.find_one({"id": user_id})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    # Configure bot
+    trading_bot.user_id = user_id
+    trading_bot.symbols = [s.strip().upper() for s in symbols.split(",")]
+    trading_bot.ai_threshold = ai_threshold
+    trading_bot.scan_interval = scan_interval
+    trading_bot.max_positions = max_positions
+    trading_bot.risk_percent = risk_percent
+    trading_bot.data_source = data_source
+    trading_bot.active = True
+    trading_bot.trades_opened = 0
+    trading_bot.scan_results = []
+    
+    # Start background scanner
+    if background_tasks:
+        background_tasks.add_task(run_scanner_loop)
+    else:
+        asyncio.create_task(run_scanner_loop())
+    
+    logger.info(f"Bot started for user {user_id} with symbols {trading_bot.symbols}")
+    
+    return {
+        "success": True,
+        "message": "Bot started",
+        "status": trading_bot.get_status()
+    }
+
+@api_router.post("/bot/stop")
+async def stop_bot():
+    """Stop the auto-trading bot"""
+    if not trading_bot.active:
+        return {"error": "Bot is not running"}
+    
+    trading_bot.active = False
+    logger.info("Bot stopped")
+    
+    return {
+        "success": True,
+        "message": "Bot stopped",
+        "trades_opened": trading_bot.trades_opened,
+        "status": trading_bot.get_status()
+    }
+
+@api_router.post("/bot/scan-now")
+async def manual_scan():
+    """Trigger a manual scan"""
+    if not trading_bot.user_id:
+        raise HTTPException(status_code=400, detail="No user configured. Start the bot first.")
+    
+    results = []
+    for symbol in trading_bot.symbols:
+        result = await scan_symbol_for_signal(symbol, trading_bot.data_source)
+        if result:
+            signal = result["signal"]
+            results.append({
+                "symbol": symbol,
+                "ai_score": signal.get("ai_score", 0),
+                "direction": signal.get("direction"),
+                "structure": signal.get("structure"),
+                "liquidity": signal.get("liquidity"),
+                "crt": signal.get("crt"),
+                "tbs": signal.get("tbs"),
+                "confirmation": signal.get("confirmation"),
+                "meets_threshold": signal.get("ai_score", 0) >= trading_bot.ai_threshold
+            })
+    
+    return {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "symbols_scanned": len(trading_bot.symbols),
+        "results": results,
+        "ai_threshold": trading_bot.ai_threshold
+    }
+
+@api_router.put("/bot/config")
+async def update_bot_config(
+    symbols: Optional[str] = None,
+    ai_threshold: Optional[int] = None,
+    scan_interval: Optional[int] = None,
+    max_positions: Optional[int] = None,
+    risk_percent: Optional[float] = None,
+    data_source: Optional[str] = None
+):
+    """Update bot configuration"""
+    if symbols:
+        trading_bot.symbols = [s.strip().upper() for s in symbols.split(",")]
+    if ai_threshold is not None:
+        trading_bot.ai_threshold = ai_threshold
+    if scan_interval is not None:
+        trading_bot.scan_interval = scan_interval
+    if max_positions is not None:
+        trading_bot.max_positions = max_positions
+    if risk_percent is not None:
+        trading_bot.risk_percent = risk_percent
+    if data_source:
+        trading_bot.data_source = data_source
+    
+    return {
+        "success": True,
+        "status": trading_bot.get_status()
     }
 
 # Include the router in the main app
