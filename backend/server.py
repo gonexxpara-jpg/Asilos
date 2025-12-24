@@ -1,5 +1,7 @@
 from fastapi import FastAPI, APIRouter, HTTPException, Query, BackgroundTasks, Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -26,6 +28,11 @@ db = client[os.environ['DB_NAME']]
 
 # Create the main app
 app = FastAPI(title="Dealpha Trading Platform API")
+
+# Mount static files for downloads
+DOWNLOADS_DIR = ROOT_DIR / "static" / "downloads"
+if DOWNLOADS_DIR.exists():
+    app.mount("/downloads", StaticFiles(directory=str(DOWNLOADS_DIR)), name="downloads")
 
 # Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
