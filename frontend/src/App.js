@@ -3433,4 +3433,395 @@ const AdminSettingsPage = ({ store }) => {
   );
 };
 
+// ============ LANDING PAGE ============
+const LandingPage = ({ onGetStarted }) => {
+  const [content, setContent] = useState(null);
+  const [stats, setStats] = useState(null);
+
+  useEffect(() => {
+    const loadContent = async () => {
+      try {
+        const [contentRes, statsRes] = await Promise.all([
+          api.getLandingPage(),
+          api.getPublicStats(),
+        ]);
+        setContent(contentRes.data);
+        setStats(statsRes.data);
+      } catch (e) {
+        // Use defaults
+        setContent({
+          hero_title: "Trade Smarter with AI-Powered SMC Analysis",
+          hero_subtitle: "Dealpha uses advanced Smart Money Concepts to identify institutional trading patterns and generate high-probability signals automatically.",
+          hero_cta: "Start Trading Now",
+        });
+      }
+    };
+    loadContent();
+  }, []);
+
+  const features = content ? [
+    { icon: LineChart, title: content.feature_1_title, desc: content.feature_1_desc, color: "blue" },
+    { icon: Sparkles, title: content.feature_2_title, desc: content.feature_2_desc, color: "purple" },
+    { icon: Bot, title: content.feature_3_title, desc: content.feature_3_desc, color: "green" },
+    { icon: Copy, title: content.feature_4_title, desc: content.feature_4_desc, color: "orange" },
+    { icon: Gift, title: content.feature_5_title, desc: content.feature_5_desc, color: "pink" },
+    { icon: Shield, title: content.feature_6_title, desc: content.feature_6_desc, color: "cyan" },
+  ] : [];
+
+  const testimonials = content ? [
+    { text: content.testimonial_1_text, author: content.testimonial_1_author, role: content.testimonial_1_role },
+    { text: content.testimonial_2_text, author: content.testimonial_2_author, role: content.testimonial_2_role },
+    { text: content.testimonial_3_text, author: content.testimonial_3_author, role: content.testimonial_3_role },
+  ] : [];
+
+  return (
+    <div className="min-h-screen bg-slate-950">
+      {/* Navigation */}
+      <nav className="fixed top-0 left-0 right-0 z-50 bg-slate-950/80 backdrop-blur-lg border-b border-slate-800">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center justify-between h-16">
+            <div className="flex items-center gap-2">
+              <div className="w-10 h-10 bg-gradient-to-r from-blue-500 to-purple-500 rounded-xl flex items-center justify-center">
+                <TrendingUp className="w-6 h-6 text-white" />
+              </div>
+              <span className="text-xl font-bold text-white">Dealpha</span>
+            </div>
+            <button
+              onClick={onGetStarted}
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors flex items-center gap-2"
+            >
+              Get Started <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </nav>
+
+      {/* Hero Section */}
+      <section className="relative pt-32 pb-20 px-4 overflow-hidden">
+        <div className="absolute inset-0 bg-gradient-to-br from-blue-600/20 via-purple-600/10 to-transparent" />
+        <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-blue-500/30 rounded-full blur-3xl" />
+        <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-purple-500/30 rounded-full blur-3xl" />
+        
+        <div className="relative max-w-5xl mx-auto text-center">
+          <div className="inline-flex items-center gap-2 px-4 py-2 bg-blue-500/20 rounded-full mb-6">
+            <Sparkles className="w-4 h-4 text-blue-400" />
+            <span className="text-blue-400 text-sm">AI-Powered Trading Platform</span>
+          </div>
+          
+          <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold text-white mb-6 leading-tight">
+            {content?.hero_title || "Trade Smarter with AI-Powered SMC Analysis"}
+          </h1>
+          
+          <p className="text-lg sm:text-xl text-slate-400 mb-8 max-w-3xl mx-auto">
+            {content?.hero_subtitle || "Dealpha uses advanced Smart Money Concepts to identify institutional trading patterns."}
+          </p>
+          
+          <div className="flex flex-col sm:flex-row gap-4 justify-center">
+            <button
+              onClick={onGetStarted}
+              className="px-8 py-4 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white rounded-xl font-medium transition-all transform hover:scale-105 flex items-center justify-center gap-2"
+            >
+              <Rocket className="w-5 h-5" />
+              {content?.hero_cta || "Start Trading Now"}
+            </button>
+            <button className="px-8 py-4 bg-slate-800 hover:bg-slate-700 text-white rounded-xl font-medium transition-colors flex items-center justify-center gap-2">
+              <Play className="w-5 h-5" />
+              Watch Demo
+            </button>
+          </div>
+
+          {/* Animated Trading Indicator Preview */}
+          <div className="mt-16 relative">
+            <div className="bg-slate-900/80 backdrop-blur-lg rounded-2xl border border-slate-700 p-6 max-w-4xl mx-auto">
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-3">
+                  <span className="text-white font-bold">EURUSD</span>
+                  <span className="px-2 py-1 bg-green-500/20 text-green-400 text-xs rounded">BUY SIGNAL</span>
+                  <span className="px-2 py-1 bg-purple-500/20 text-purple-400 text-xs rounded font-mono">CRT+TBS+LIQ</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-slate-400 text-sm">AI Score:</span>
+                  <span className="text-2xl font-bold text-green-400">95%</span>
+                </div>
+              </div>
+              
+              {/* Fake Chart */}
+              <div className="h-40 flex items-end gap-1 mb-4">
+                {[40, 45, 35, 50, 48, 55, 52, 60, 58, 65, 62, 70, 68, 75, 80, 78, 85, 82, 90, 95].map((h, i) => (
+                  <div
+                    key={i}
+                    className={`flex-1 rounded-t transition-all ${i >= 15 ? 'bg-green-500' : 'bg-slate-600'}`}
+                    style={{ height: `${h}%` }}
+                  />
+                ))}
+              </div>
+              
+              <div className="grid grid-cols-4 gap-4 text-center">
+                <div className="p-3 bg-slate-800/50 rounded-lg">
+                  <p className="text-slate-400 text-xs">Structure</p>
+                  <p className="text-green-400 font-bold">BOS_UP</p>
+                </div>
+                <div className="p-3 bg-slate-800/50 rounded-lg">
+                  <p className="text-slate-400 text-xs">Liquidity</p>
+                  <p className="text-purple-400 font-bold">SELL_SIDE</p>
+                </div>
+                <div className="p-3 bg-slate-800/50 rounded-lg">
+                  <p className="text-slate-400 text-xs">CRT</p>
+                  <p className="text-orange-400 font-bold">2.1x</p>
+                </div>
+                <div className="p-3 bg-slate-800/50 rounded-lg">
+                  <p className="text-slate-400 text-xs">R:R</p>
+                  <p className="text-blue-400 font-bold">1:3</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Stats Section */}
+      <section className="py-16 px-4 border-y border-slate-800">
+        <div className="max-w-6xl mx-auto">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-8">
+            <div className="text-center">
+              <p className="text-4xl font-bold bg-gradient-to-r from-blue-400 to-purple-400 bg-clip-text text-transparent">
+                {content?.stat_1_value || "95%"}
+              </p>
+              <p className="text-slate-400 mt-2">{content?.stat_1_label || "AI Accuracy"}</p>
+            </div>
+            <div className="text-center">
+              <p className="text-4xl font-bold bg-gradient-to-r from-green-400 to-emerald-400 bg-clip-text text-transparent">
+                {content?.stat_2_value || "$2.5M+"}
+              </p>
+              <p className="text-slate-400 mt-2">{content?.stat_2_label || "Trading Volume"}</p>
+            </div>
+            <div className="text-center">
+              <p className="text-4xl font-bold bg-gradient-to-r from-orange-400 to-red-400 bg-clip-text text-transparent">
+                {content?.stat_3_value || `${stats?.total_users || 10000}+`}
+              </p>
+              <p className="text-slate-400 mt-2">{content?.stat_3_label || "Active Traders"}</p>
+            </div>
+            <div className="text-center">
+              <p className="text-4xl font-bold bg-gradient-to-r from-purple-400 to-pink-400 bg-clip-text text-transparent">
+                {content?.stat_4_value || "24/7"}
+              </p>
+              <p className="text-slate-400 mt-2">{content?.stat_4_label || "Auto Trading"}</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Features Section */}
+      <section className="py-20 px-4">
+        <div className="max-w-6xl mx-auto">
+          <div className="text-center mb-16">
+            <h2 className="text-3xl sm:text-4xl font-bold text-white mb-4">Powerful Trading Features</h2>
+            <p className="text-slate-400 max-w-2xl mx-auto">Everything you need to trade like the institutions</p>
+          </div>
+          
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {features.map((feature, i) => (
+              <div key={i} className="bg-slate-900/50 rounded-2xl p-6 border border-slate-800 hover:border-slate-700 transition-colors group">
+                <div className={`w-12 h-12 rounded-xl bg-${feature.color}-500/20 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform`}>
+                  <feature.icon className={`w-6 h-6 text-${feature.color}-400`} />
+                </div>
+                <h3 className="text-white font-bold text-lg mb-2">{feature.title}</h3>
+                <p className="text-slate-400 text-sm">{feature.desc}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Testimonials */}
+      <section className="py-20 px-4 bg-slate-900/50">
+        <div className="max-w-6xl mx-auto">
+          <div className="text-center mb-16">
+            <h2 className="text-3xl sm:text-4xl font-bold text-white mb-4">What Traders Say</h2>
+            <p className="text-slate-400">Join thousands of successful traders</p>
+          </div>
+          
+          <div className="grid md:grid-cols-3 gap-6">
+            {testimonials.map((t, i) => (
+              <div key={i} className="bg-slate-900 rounded-2xl p-6 border border-slate-800">
+                <div className="flex gap-1 mb-4">
+                  {[1,2,3,4,5].map(s => <Star key={s} className="w-4 h-4 text-yellow-400 fill-yellow-400" />)}
+                </div>
+                <p className="text-slate-300 mb-4">"{t.text}"</p>
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-gradient-to-r from-blue-500 to-purple-500 flex items-center justify-center">
+                    <span className="text-white font-bold">{t.author?.[0]}</span>
+                  </div>
+                  <div>
+                    <p className="text-white font-medium">{t.author}</p>
+                    <p className="text-slate-400 text-sm">{t.role}</p>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* CTA Section */}
+      <section className="py-20 px-4">
+        <div className="max-w-4xl mx-auto text-center">
+          <h2 className="text-3xl sm:text-4xl font-bold text-white mb-4">Ready to Trade Like a Pro?</h2>
+          <p className="text-slate-400 mb-8">Join Dealpha today and let AI find your winning trades</p>
+          <button
+            onClick={onGetStarted}
+            className="px-8 py-4 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white rounded-xl font-medium transition-all transform hover:scale-105 flex items-center justify-center gap-2 mx-auto"
+          >
+            <Rocket className="w-5 h-5" />
+            Get Started Free
+          </button>
+        </div>
+      </section>
+
+      {/* Footer */}
+      <footer className="py-8 px-4 border-t border-slate-800">
+        <div className="max-w-6xl mx-auto text-center">
+          <p className="text-slate-500">{content?.footer_text || "© 2024 Dealpha. All rights reserved."}</p>
+        </div>
+      </footer>
+    </div>
+  );
+};
+
+// ============ ADMIN LANDING PAGE EDITOR ============
+const AdminLandingPage = ({ store }) => {
+  const [content, setContent] = useState({});
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const loadContent = async () => {
+      try {
+        const res = await api.adminGetLandingPage();
+        setContent(res.data);
+      } catch (e) {}
+    };
+    loadContent();
+  }, []);
+
+  const saveContent = async () => {
+    setLoading(true);
+    try {
+      await api.adminUpdateLandingPage(content);
+      alert("Landing page updated!");
+    } catch (e) {
+      alert("Failed to save");
+    }
+    setLoading(false);
+  };
+
+  const InputField = ({ label, field }) => (
+    <div>
+      <label className="block text-slate-400 text-sm mb-1">{label}</label>
+      <input
+        type="text"
+        value={content[field] || ""}
+        onChange={(e) => setContent({ ...content, [field]: e.target.value })}
+        className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-3 py-2"
+      />
+    </div>
+  );
+
+  const TextArea = ({ label, field }) => (
+    <div>
+      <label className="block text-slate-400 text-sm mb-1">{label}</label>
+      <textarea
+        value={content[field] || ""}
+        onChange={(e) => setContent({ ...content, [field]: e.target.value })}
+        className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-3 py-2 h-20"
+      />
+    </div>
+  );
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold text-white flex items-center gap-2">
+          <Edit3 className="w-6 h-6 text-blue-400" />
+          Edit Landing Page
+        </h1>
+        <button
+          onClick={saveContent}
+          disabled={loading}
+          className="px-6 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-600 text-white rounded-lg transition-colors"
+        >
+          {loading ? "Saving..." : "Save Changes"}
+        </button>
+      </div>
+
+      {/* Hero Section */}
+      <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+        <h2 className="text-lg font-medium text-white mb-4">Hero Section</h2>
+        <div className="space-y-4">
+          <InputField label="Title" field="hero_title" />
+          <TextArea label="Subtitle" field="hero_subtitle" />
+          <InputField label="CTA Button Text" field="hero_cta" />
+        </div>
+      </div>
+
+      {/* Stats Section */}
+      <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+        <h2 className="text-lg font-medium text-white mb-4">Stats Section</h2>
+        <div className="grid md:grid-cols-2 gap-4">
+          <InputField label="Stat 1 Value" field="stat_1_value" />
+          <InputField label="Stat 1 Label" field="stat_1_label" />
+          <InputField label="Stat 2 Value" field="stat_2_value" />
+          <InputField label="Stat 2 Label" field="stat_2_label" />
+          <InputField label="Stat 3 Value" field="stat_3_value" />
+          <InputField label="Stat 3 Label" field="stat_3_label" />
+          <InputField label="Stat 4 Value" field="stat_4_value" />
+          <InputField label="Stat 4 Label" field="stat_4_label" />
+        </div>
+      </div>
+
+      {/* Features Section */}
+      <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+        <h2 className="text-lg font-medium text-white mb-4">Features Section</h2>
+        <div className="grid md:grid-cols-2 gap-4">
+          {[1,2,3,4,5,6].map(n => (
+            <div key={n} className="space-y-2 p-4 bg-slate-700/30 rounded-lg">
+              <h3 className="text-slate-300 font-medium">Feature {n}</h3>
+              <InputField label="Title" field={`feature_${n}_title`} />
+              <TextArea label="Description" field={`feature_${n}_desc`} />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Testimonials Section */}
+      <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+        <h2 className="text-lg font-medium text-white mb-4">Testimonials</h2>
+        <div className="grid md:grid-cols-3 gap-4">
+          {[1,2,3].map(n => (
+            <div key={n} className="space-y-2 p-4 bg-slate-700/30 rounded-lg">
+              <h3 className="text-slate-300 font-medium">Testimonial {n}</h3>
+              <TextArea label="Quote" field={`testimonial_${n}_text`} />
+              <InputField label="Author" field={`testimonial_${n}_author`} />
+              <InputField label="Role" field={`testimonial_${n}_role`} />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Footer */}
+      <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+        <h2 className="text-lg font-medium text-white mb-4">Footer</h2>
+        <InputField label="Footer Text" field="footer_text" />
+      </div>
+
+      <button
+        onClick={saveContent}
+        disabled={loading}
+        className="px-6 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-600 text-white rounded-lg transition-colors"
+      >
+        {loading ? "Saving..." : "Save All Changes"}
+      </button>
+    </div>
+  );
+};
+
 export default App;
