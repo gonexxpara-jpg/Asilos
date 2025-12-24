@@ -1768,6 +1768,296 @@ const ReferralsPage = ({ store }) => {
   );
 };
 
+// ============ RANKINGS PAGE ============
+const RankingsPage = ({ store }) => {
+  const [ranking, setRanking] = useState(null);
+  const [leaderboard, setLeaderboard] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [claiming, setClaiming] = useState(false);
+
+  const tierColors = {
+    none: { bg: "bg-slate-600", text: "text-slate-400", border: "border-slate-500" },
+    bronze: { bg: "bg-gradient-to-r from-amber-700 to-amber-900", text: "text-amber-400", border: "border-amber-500" },
+    silver: { bg: "bg-gradient-to-r from-slate-400 to-slate-600", text: "text-slate-300", border: "border-slate-400" },
+    gold: { bg: "bg-gradient-to-r from-yellow-500 to-yellow-700", text: "text-yellow-400", border: "border-yellow-500" },
+    platinum: { bg: "bg-gradient-to-r from-cyan-400 to-cyan-600", text: "text-cyan-400", border: "border-cyan-400" },
+    diamond: { bg: "bg-gradient-to-r from-purple-500 to-pink-500", text: "text-purple-400", border: "border-purple-500" },
+  };
+
+  const tierIcons = {
+    none: "⭕",
+    bronze: "🥉",
+    silver: "🥈",
+    gold: "🥇",
+    platinum: "💎",
+    diamond: "👑",
+  };
+
+  const loadData = useCallback(async () => {
+    if (!store.user?.id) return;
+    setLoading(true);
+    try {
+      const [rankRes, leaderRes] = await Promise.all([
+        api.getUserRanking(store.user.id),
+        api.getRankingLeaderboard(10)
+      ]);
+      setRanking(rankRes.data);
+      setLeaderboard(leaderRes.data.leaderboard || []);
+    } catch (error) {
+      console.error("Error loading ranking data:", error);
+    }
+    setLoading(false);
+  }, [store.user?.id]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const claimReward = async () => {
+    if (!store.user?.id) return;
+    setClaiming(true);
+    try {
+      const res = await api.claimTierReward(store.user.id);
+      alert(res.data.message);
+      loadData();
+    } catch (error) {
+      alert(error.response?.data?.detail || "Failed to claim reward");
+    }
+    setClaiming(false);
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <RefreshCw className="w-8 h-8 text-blue-400 animate-spin" />
+      </div>
+    );
+  }
+
+  if (ranking?.enabled === false) {
+    return (
+      <div className="space-y-6">
+        <h1 className="text-2xl font-bold text-white">Rankings</h1>
+        <div className="bg-slate-800 rounded-xl p-8 border border-slate-700 text-center">
+          <Trophy className="w-16 h-16 text-slate-600 mx-auto mb-4" />
+          <p className="text-slate-400">Ranking system is currently disabled</p>
+        </div>
+      </div>
+    );
+  }
+
+  const currentTier = ranking?.tier || "none";
+  const tierColor = tierColors[currentTier];
+  const progress = ranking?.settings?.[ranking?.next_tier] 
+    ? ((ranking.downline_subscriptions - (ranking.settings[currentTier]?.min || 0)) / 
+       ((ranking.settings[ranking.next_tier]?.min || 1) - (ranking.settings[currentTier]?.min || 0))) * 100
+    : 100;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold text-white flex items-center gap-2">
+          <Crown className="w-6 h-6 text-yellow-400" />
+          Rankings
+        </h1>
+        <button
+          onClick={loadData}
+          className="p-2 bg-slate-700 hover:bg-slate-600 text-white rounded-lg transition-colors"
+        >
+          <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+        </button>
+      </div>
+
+      {/* Current Tier Card */}
+      <div className={`${tierColor.bg} rounded-2xl p-6 border ${tierColor.border}`}>
+        <div className="flex items-center justify-between mb-4">
+          <div>
+            <p className="text-white/70 text-sm mb-1">Your Current Tier</p>
+            <h2 className="text-3xl font-bold text-white flex items-center gap-3">
+              <span className="text-4xl">{tierIcons[currentTier]}</span>
+              {currentTier.toUpperCase()}
+            </h2>
+          </div>
+          {currentTier !== "none" && !ranking?.reward_claimed && (
+            <button
+              onClick={claimReward}
+              disabled={claiming}
+              className="px-6 py-3 bg-white/20 hover:bg-white/30 text-white font-medium rounded-xl transition-colors flex items-center gap-2"
+            >
+              {claiming ? (
+                <RefreshCw className="w-4 h-4 animate-spin" />
+              ) : (
+                <Gift className="w-4 h-4" />
+              )}
+              Claim ${ranking?.tier_reward} Reward
+            </button>
+          )}
+          {ranking?.reward_claimed && (
+            <span className="px-4 py-2 bg-green-500/20 text-green-400 rounded-lg flex items-center gap-2">
+              <CheckCircle className="w-4 h-4" />
+              Reward Claimed
+            </span>
+          )}
+        </div>
+
+        {/* Progress to Next Tier */}
+        {ranking?.next_tier && (
+          <div className="mt-4">
+            <div className="flex justify-between text-sm mb-2">
+              <span className="text-white/70">Progress to {ranking.next_tier.toUpperCase()}</span>
+              <span className="text-white font-medium">
+                {ranking.subscriptions_to_next} more subscription{ranking.subscriptions_to_next !== 1 ? "s" : ""} needed
+              </span>
+            </div>
+            <div className="h-3 bg-black/20 rounded-full overflow-hidden">
+              <div 
+                className="h-full bg-white/40 rounded-full transition-all duration-500"
+                style={{ width: `${Math.min(progress, 100)}%` }}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Stats Grid */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="bg-slate-800 rounded-xl p-4 border border-slate-700">
+          <div className="flex items-center gap-3">
+            <div className="p-3 rounded-xl bg-blue-500/20">
+              <Users className="w-5 h-5 text-blue-400" />
+            </div>
+            <div>
+              <p className="text-slate-400 text-xs">Total Downlines</p>
+              <p className="text-white text-xl font-bold">{ranking?.total_downlines || 0}</p>
+            </div>
+          </div>
+        </div>
+        <div className="bg-slate-800 rounded-xl p-4 border border-slate-700">
+          <div className="flex items-center gap-3">
+            <div className="p-3 rounded-xl bg-green-500/20">
+              <Key className="w-5 h-5 text-green-400" />
+            </div>
+            <div>
+              <p className="text-slate-400 text-xs">Downline Subscriptions</p>
+              <p className="text-white text-xl font-bold">{ranking?.downline_subscriptions || 0}</p>
+            </div>
+          </div>
+        </div>
+        <div className="bg-slate-800 rounded-xl p-4 border border-slate-700">
+          <div className="flex items-center gap-3">
+            <div className="p-3 rounded-xl bg-yellow-500/20">
+              <Trophy className="w-5 h-5 text-yellow-400" />
+            </div>
+            <div>
+              <p className="text-slate-400 text-xs">Tier Reward</p>
+              <p className="text-white text-xl font-bold">${ranking?.tier_reward || 0}</p>
+            </div>
+          </div>
+        </div>
+        <div className="bg-slate-800 rounded-xl p-4 border border-slate-700">
+          <div className="flex items-center gap-3">
+            <div className="p-3 rounded-xl bg-purple-500/20">
+              <Medal className="w-5 h-5 text-purple-400" />
+            </div>
+            <div>
+              <p className="text-slate-400 text-xs">Tiers Claimed</p>
+              <p className="text-white text-xl font-bold">{ranking?.claimed_tiers?.length || 0}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Tier Requirements */}
+      <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+        <h3 className="text-lg font-medium text-white mb-4 flex items-center gap-2">
+          <Star className="w-5 h-5 text-yellow-400" />
+          Tier Requirements
+        </h3>
+        <div className="grid md:grid-cols-5 gap-3">
+          {["bronze", "silver", "gold", "platinum", "diamond"].map((tier) => {
+            const settings = ranking?.settings?.[tier];
+            const isCurrentTier = currentTier === tier;
+            const isClaimed = ranking?.claimed_tiers?.includes(tier);
+            return (
+              <div
+                key={tier}
+                className={`p-4 rounded-xl border ${
+                  isCurrentTier 
+                    ? `${tierColors[tier].bg} ${tierColors[tier].border}` 
+                    : "bg-slate-700/50 border-slate-600"
+                }`}
+              >
+                <div className="text-center">
+                  <span className="text-3xl">{tierIcons[tier]}</span>
+                  <p className={`font-bold mt-2 ${isCurrentTier ? "text-white" : tierColors[tier].text}`}>
+                    {tier.toUpperCase()}
+                  </p>
+                  <p className="text-slate-400 text-xs mt-1">
+                    {settings?.min}{settings?.max ? `-${settings.max}` : "+"} subs
+                  </p>
+                  <p className={`font-medium mt-2 ${isCurrentTier ? "text-white" : "text-green-400"}`}>
+                    ${settings?.reward} reward
+                  </p>
+                  {isClaimed && (
+                    <span className="inline-block mt-2 px-2 py-0.5 bg-green-500/20 text-green-400 text-xs rounded">
+                      ✓ Claimed
+                    </span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Leaderboard */}
+      <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+        <h3 className="text-lg font-medium text-white mb-4 flex items-center gap-2">
+          <Trophy className="w-5 h-5 text-yellow-400" />
+          Top Ranked Users
+        </h3>
+        {leaderboard.length === 0 ? (
+          <p className="text-slate-400 text-center py-4">No ranked users yet. Be the first!</p>
+        ) : (
+          <div className="space-y-2">
+            {leaderboard.map((entry, index) => (
+              <div
+                key={entry.user_id}
+                className={`flex items-center justify-between p-3 rounded-lg ${
+                  entry.user_id === store.user?.id 
+                    ? "bg-blue-500/20 border border-blue-500/30" 
+                    : "bg-slate-700/50"
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <span className={`w-8 h-8 flex items-center justify-center rounded-full font-bold ${
+                    index === 0 ? "bg-yellow-500 text-black" :
+                    index === 1 ? "bg-slate-400 text-black" :
+                    index === 2 ? "bg-amber-700 text-white" :
+                    "bg-slate-600 text-white"
+                  }`}>
+                    {entry.rank}
+                  </span>
+                  <div>
+                    <p className="text-white font-medium">{entry.username}</p>
+                    <p className="text-slate-400 text-xs">{entry.total_downlines} downlines</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-4">
+                  <span className={`px-2 py-1 rounded text-xs font-medium ${tierColors[entry.tier].text} bg-slate-600/50`}>
+                    {tierIcons[entry.tier]} {entry.tier.toUpperCase()}
+                  </span>
+                  <span className="text-green-400 font-medium">{entry.downline_subscriptions} subs</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
 const LicensesPage = ({ store }) => {
   const [licenses, setLicenses] = useState([]);
   const [validateKey, setValidateKey] = useState("");
