@@ -132,21 +132,63 @@ const api = {
   stopBot: () => axios.post(`${API}/bot/stop`),
   scanNow: () => axios.post(`${API}/bot/scan-now`),
   updateBotConfig: (params) => axios.put(`${API}/bot/config`, null, { params }),
+  // Admin APIs
+  adminGetUsers: () => axios.get(`${API}/admin/users`),
+  adminFreezeUser: (userId) => axios.post(`${API}/admin/users/${userId}/freeze`),
+  adminUnfreezeUser: (userId) => axios.post(`${API}/admin/users/${userId}/unfreeze`),
+  adminUpdateBalance: (userId, balance) => axios.put(`${API}/admin/users/${userId}/balance?balance=${balance}`),
+  adminGetSettings: () => axios.get(`${API}/admin/settings`),
+  adminUpdateSettings: (params) => axios.put(`${API}/admin/settings`, null, { params }),
+  adminGetWithdrawals: (status) => axios.get(`${API}/admin/withdrawals${status ? `?status=${status}` : ""}`),
+  adminApproveWithdrawal: (id, txHash) => axios.post(`${API}/admin/withdrawals/${id}/approve${txHash ? `?tx_hash=${txHash}` : ""}`),
+  adminRejectWithdrawal: (id, reason) => axios.post(`${API}/admin/withdrawals/${id}/reject?reason=${reason}`),
+  adminGetPayments: (status) => axios.get(`${API}/admin/payments${status ? `?status=${status}` : ""}`),
+  adminConfirmPayment: (id) => axios.post(`${API}/admin/payments/${id}/confirm`),
+  adminGetStats: () => axios.get(`${API}/admin/stats`),
+  // Crypto Payments
+  getPaymentAddresses: () => axios.get(`${API}/payments/addresses`),
+  createDeposit: (amount, currency, network, txHash) =>
+    axios.post(`${API}/payments/deposit?amount=${amount}&currency=${currency}&network=${network}${txHash ? `&tx_hash=${txHash}` : ""}`),
+  getPaymentHistory: () => axios.get(`${API}/payments/history`),
+  // Withdrawals
+  getWithdrawalSettings: () => axios.get(`${API}/withdrawals/settings`),
+  createWithdrawal: (amount, walletAddress, network) =>
+    axios.post(`${API}/withdrawals/request?amount=${amount}&wallet_address=${walletAddress}&network=${network}`),
+  getWithdrawalHistory: () => axios.get(`${API}/withdrawals/history`),
+  // User MT5
+  getUserMt5Settings: () => axios.get(`${API}/mt5/user-settings`),
+  updateUserMt5Settings: (params) => axios.put(`${API}/mt5/user-settings`, null, { params }),
+  connectMt5: () => axios.post(`${API}/mt5/connect`),
+  disconnectMt5: () => axios.post(`${API}/mt5/disconnect`),
+  updateWithdrawalWallet: (walletAddress, network) =>
+    axios.put(`${API}/user/withdrawal-wallet?wallet_address=${walletAddress}&network=${network}`),
 };
 
 // Components
-const Sidebar = ({ activeTab, setActiveTab, sidebarOpen, setSidebarOpen, botActive }) => {
-  const tabs = [
+const Sidebar = ({ activeTab, setActiveTab, sidebarOpen, setSidebarOpen, botActive, isAdmin }) => {
+  const userTabs = [
     { id: "dashboard", label: "Dashboard", icon: BarChart3 },
     { id: "bot", label: "Auto Bot", icon: Zap, highlight: botActive },
     { id: "signals", label: "Signals", icon: Activity },
     { id: "trades", label: "Trades", icon: Target },
     { id: "copytrade", label: "Copy Trade", icon: Copy },
     { id: "referrals", label: "Referrals", icon: Gift },
-    { id: "licenses", label: "Licenses", icon: Key },
+    { id: "deposit", label: "Deposit", icon: Upload },
+    { id: "withdraw", label: "Withdraw", icon: Download },
     { id: "wallet", label: "Wallet", icon: Wallet },
+    { id: "mt5settings", label: "MT5 Settings", icon: Link },
     { id: "settings", label: "Settings", icon: Settings },
   ];
+
+  const adminTabs = [
+    { id: "admin-dashboard", label: "Admin Dashboard", icon: Shield },
+    { id: "admin-users", label: "Manage Users", icon: Users },
+    { id: "admin-withdrawals", label: "Withdrawals", icon: Download },
+    { id: "admin-payments", label: "Payments", icon: CreditCard },
+    { id: "admin-settings", label: "Platform Settings", icon: Settings },
+  ];
+
+  const tabs = isAdmin ? [...adminTabs, ...userTabs] : userTabs;
 
   return (
     <>
