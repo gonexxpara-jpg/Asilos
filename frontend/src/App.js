@@ -813,6 +813,394 @@ const SignalsPage = ({ store, refreshData }) => {
   );
 };
 
+// Auto Trading Bot Page
+const BotPage = ({ store }) => {
+  const [botStatus, setBotStatus] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [scanResults, setScanResults] = useState(null);
+  const [config, setConfig] = useState({
+    symbols: "EURUSD,GBPUSD,USDJPY,XAUUSD",
+    ai_threshold: 70,
+    scan_interval: 60,
+    max_positions: 5,
+    risk_percent: 1.0,
+    data_source: "mock"
+  });
+
+  const loadBotStatus = useCallback(async () => {
+    try {
+      const res = await api.getBotStatus();
+      setBotStatus(res.data);
+      if (res.data.active) {
+        setConfig({
+          symbols: res.data.symbols.join(","),
+          ai_threshold: res.data.ai_threshold,
+          scan_interval: res.data.scan_interval,
+          max_positions: res.data.max_positions,
+          risk_percent: res.data.risk_percent,
+          data_source: res.data.data_source
+        });
+      }
+    } catch (error) {
+      console.error("Error loading bot status:", error);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadBotStatus();
+    const interval = setInterval(loadBotStatus, 5000);
+    return () => clearInterval(interval);
+  }, [loadBotStatus]);
+
+  const startBot = async () => {
+    if (!store.user?.id) {
+      alert("Please create a user first in Settings");
+      return;
+    }
+    setLoading(true);
+    try {
+      await api.startBot({
+        user_id: store.user.id,
+        ...config
+      });
+      await loadBotStatus();
+      alert("Bot started! It will automatically scan for signals and open trades.");
+    } catch (error) {
+      console.error("Error starting bot:", error);
+      alert("Failed to start bot");
+    }
+    setLoading(false);
+  };
+
+  const stopBot = async () => {
+    setLoading(true);
+    try {
+      await api.stopBot();
+      await loadBotStatus();
+      alert("Bot stopped");
+    } catch (error) {
+      console.error("Error stopping bot:", error);
+    }
+    setLoading(false);
+  };
+
+  const scanNow = async () => {
+    setLoading(true);
+    try {
+      const res = await api.scanNow();
+      setScanResults(res.data);
+    } catch (error) {
+      console.error("Error scanning:", error);
+      alert("Please start the bot first to configure user");
+    }
+    setLoading(false);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold text-white">Auto Trading Bot</h1>
+        <div className="flex items-center gap-2">
+          {botStatus?.active ? (
+            <button
+              onClick={stopBot}
+              disabled={loading}
+              className="flex items-center gap-2 px-4 py-2 bg-red-600 hover:bg-red-700 disabled:bg-slate-600 text-white rounded-lg transition-colors"
+              data-testid="stop-bot-btn"
+            >
+              {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Pause className="w-4 h-4" />}
+              Stop Bot
+            </button>
+          ) : (
+            <button
+              onClick={startBot}
+              disabled={loading}
+              className="flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 disabled:bg-slate-600 text-white rounded-lg transition-colors"
+              data-testid="start-bot-btn"
+            >
+              {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
+              Start Bot
+            </button>
+          )}
+          <button
+            onClick={scanNow}
+            disabled={loading}
+            className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-600 text-white rounded-lg transition-colors"
+            data-testid="scan-now-btn"
+          >
+            <Eye className="w-4 h-4" />
+            Scan Now
+          </button>
+        </div>
+      </div>
+
+      {/* Bot Status Card */}
+      <div className={`bg-slate-800 rounded-xl p-6 border ${botStatus?.active ? "border-green-500" : "border-slate-700"}`}>
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-lg font-medium text-white">Bot Status</h2>
+          <span className={`px-3 py-1 rounded-full text-sm font-medium ${
+            botStatus?.active 
+              ? "bg-green-500/20 text-green-400 animate-pulse" 
+              : "bg-slate-600 text-slate-300"
+          }`}>
+            {botStatus?.active ? "🟢 RUNNING" : "⚫ STOPPED"}
+          </span>
+        </div>
+        
+        {botStatus?.active && (
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+            <div className="bg-slate-700/50 rounded-lg p-3">
+              <p className="text-slate-400 text-xs">Trades Opened</p>
+              <p className="text-2xl font-bold text-green-400">{botStatus.trades_opened}</p>
+            </div>
+            <div className="bg-slate-700/50 rounded-lg p-3">
+              <p className="text-slate-400 text-xs">AI Threshold</p>
+              <p className="text-2xl font-bold text-blue-400">{botStatus.ai_threshold}%</p>
+            </div>
+            <div className="bg-slate-700/50 rounded-lg p-3">
+              <p className="text-slate-400 text-xs">Scan Interval</p>
+              <p className="text-2xl font-bold text-purple-400">{botStatus.scan_interval}s</p>
+            </div>
+            <div className="bg-slate-700/50 rounded-lg p-3">
+              <p className="text-slate-400 text-xs">Last Scan</p>
+              <p className="text-sm font-medium text-white">
+                {botStatus.last_scan ? new Date(botStatus.last_scan).toLocaleTimeString() : "Never"}
+              </p>
+            </div>
+          </div>
+        )}
+        
+        <div className="flex flex-wrap gap-2">
+          {botStatus?.symbols?.map((symbol) => (
+            <span key={symbol} className="px-2 py-1 bg-slate-700 text-slate-300 text-sm rounded">
+              {symbol}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      {/* Configuration */}
+      {!botStatus?.active && (
+        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+          <h2 className="text-lg font-medium text-white mb-4">Bot Configuration</h2>
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-slate-400 text-sm mb-1">Symbols (comma-separated)</label>
+              <input
+                type="text"
+                value={config.symbols}
+                onChange={(e) => setConfig({ ...config, symbols: e.target.value })}
+                className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-3 py-2"
+                data-testid="bot-symbols-input"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-400 text-sm mb-1">AI Threshold (%)</label>
+              <input
+                type="number"
+                value={config.ai_threshold}
+                onChange={(e) => setConfig({ ...config, ai_threshold: parseInt(e.target.value) })}
+                className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-3 py-2"
+                min="50"
+                max="100"
+                data-testid="bot-threshold-input"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-400 text-sm mb-1">Scan Interval (seconds)</label>
+              <input
+                type="number"
+                value={config.scan_interval}
+                onChange={(e) => setConfig({ ...config, scan_interval: parseInt(e.target.value) })}
+                className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-3 py-2"
+                min="30"
+                max="300"
+                data-testid="bot-interval-input"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-400 text-sm mb-1">Max Positions</label>
+              <input
+                type="number"
+                value={config.max_positions}
+                onChange={(e) => setConfig({ ...config, max_positions: parseInt(e.target.value) })}
+                className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-3 py-2"
+                min="1"
+                max="20"
+                data-testid="bot-positions-input"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-400 text-sm mb-1">Risk Per Trade (%)</label>
+              <input
+                type="number"
+                value={config.risk_percent}
+                onChange={(e) => setConfig({ ...config, risk_percent: parseFloat(e.target.value) })}
+                className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-3 py-2"
+                min="0.1"
+                max="5"
+                step="0.1"
+                data-testid="bot-risk-input"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-400 text-sm mb-1">Data Source</label>
+              <select
+                value={config.data_source}
+                onChange={(e) => setConfig({ ...config, data_source: e.target.value })}
+                className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-3 py-2"
+                data-testid="bot-source-select"
+              >
+                <option value="mock">Mock Data</option>
+                <option value="yahoo">Yahoo Finance</option>
+                <option value="twelvedata">Twelve Data</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Scan Results */}
+      {scanResults && (
+        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+          <h2 className="text-lg font-medium text-white mb-4">Scan Results</h2>
+          <p className="text-slate-400 text-sm mb-4">
+            Scanned {scanResults.symbols_scanned} symbols at {new Date(scanResults.timestamp).toLocaleString()}
+          </p>
+          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-4">
+            {scanResults.results?.map((result) => (
+              <div
+                key={result.symbol}
+                className={`p-4 rounded-lg border ${
+                  result.meets_threshold
+                    ? "bg-green-500/10 border-green-500/30"
+                    : "bg-slate-700/50 border-slate-600"
+                }`}
+              >
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-white font-medium">{result.symbol}</span>
+                  {result.direction && (
+                    <span className={`px-2 py-0.5 rounded text-xs ${
+                      result.direction === "BUY" 
+                        ? "bg-green-500/20 text-green-400" 
+                        : "bg-red-500/20 text-red-400"
+                    }`}>
+                      {result.direction}
+                    </span>
+                  )}
+                </div>
+                <div className="space-y-1 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">AI Score</span>
+                    <span className={`font-medium ${
+                      result.ai_score >= 70 ? "text-green-400" : "text-yellow-400"
+                    }`}>
+                      {result.ai_score}%
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Structure</span>
+                    <span className="text-white">{result.structure}</span>
+                  </div>
+                  {result.confirmation && (
+                    <div className="flex justify-between">
+                      <span className="text-slate-400">Confirm</span>
+                      <span className="text-purple-400 font-mono text-xs">{result.confirmation}</span>
+                    </div>
+                  )}
+                  {result.crt && (
+                    <span className="inline-block px-2 py-0.5 bg-orange-500/20 text-orange-400 text-xs rounded">
+                      CRT {result.crt.multiplier}x
+                    </span>
+                  )}
+                  {result.tbs && (
+                    <span className="inline-block px-2 py-0.5 bg-cyan-500/20 text-cyan-400 text-xs rounded ml-1">
+                      TBS ✓
+                    </span>
+                  )}
+                </div>
+                {result.meets_threshold && (
+                  <div className="mt-2 pt-2 border-t border-slate-600">
+                    <span className="text-green-400 text-xs">✓ Meets threshold - Trade eligible</span>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Recent Activity */}
+      {botStatus?.scan_results?.length > 0 && (
+        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+          <h2 className="text-lg font-medium text-white mb-4">Recent Activity</h2>
+          <div className="space-y-2 max-h-64 overflow-y-auto">
+            {botStatus.scan_results.slice().reverse().map((result, idx) => (
+              <div key={idx} className="flex items-center justify-between p-2 bg-slate-700/50 rounded-lg text-sm">
+                <span className="text-slate-400">
+                  {new Date(result.timestamp).toLocaleTimeString()}
+                </span>
+                {result.status === "skipped" ? (
+                  <span className="text-yellow-400">{result.reason}</span>
+                ) : result.status === "error" ? (
+                  <span className="text-red-400">{result.error}</span>
+                ) : (
+                  <div className="flex items-center gap-4">
+                    <span className="text-slate-300">
+                      Scanned: {result.symbols_scanned}
+                    </span>
+                    <span className="text-blue-400">
+                      Signals: {result.signals_found}
+                    </span>
+                    <span className="text-green-400">
+                      Trades: {result.trades_executed}
+                    </span>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Instructions */}
+      <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+        <h2 className="text-lg font-medium text-white mb-4">How It Works</h2>
+        <div className="grid md:grid-cols-2 gap-4 text-sm text-slate-300">
+          <div className="space-y-2">
+            <p className="flex items-start gap-2">
+              <span className="text-blue-400">1.</span>
+              Bot scans configured symbols at the set interval
+            </p>
+            <p className="flex items-start gap-2">
+              <span className="text-blue-400">2.</span>
+              Analyzes using SMC: Structure, Liquidity, OB, FVG, CRT, TBS
+            </p>
+            <p className="flex items-start gap-2">
+              <span className="text-blue-400">3.</span>
+              Calculates AI Score based on all confirmations
+            </p>
+          </div>
+          <div className="space-y-2">
+            <p className="flex items-start gap-2">
+              <span className="text-green-400">4.</span>
+              If score ≥ threshold, automatically opens position
+            </p>
+            <p className="flex items-start gap-2">
+              <span className="text-green-400">5.</span>
+              Respects kill zones (7-10 AM, 1-4 PM UTC)
+            </p>
+            <p className="flex items-start gap-2">
+              <span className="text-green-400">6.</span>
+              Enforces max positions and drawdown limits
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const TradesPage = ({ store }) => {
   const [trades, setTrades] = useState([]);
   const [loading, setLoading] = useState(false);
