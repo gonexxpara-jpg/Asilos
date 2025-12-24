@@ -2703,6 +2703,43 @@ async def update_bot_config(
         "status": trading_bot.get_status()
     }
 
+# ============ ADMIN DOWNLOADS ENDPOINTS ============
+
+@api_router.get("/admin/downloads")
+async def get_available_downloads(admin: dict = Depends(require_admin)):
+    """Get list of available downloads for admin"""
+    downloads = []
+    downloads_dir = ROOT_DIR / "static" / "downloads"
+    
+    if downloads_dir.exists():
+        for file in downloads_dir.iterdir():
+            if file.is_file():
+                downloads.append({
+                    "name": file.name,
+                    "size": f"{file.stat().st_size / 1024:.1f} KB",
+                    "url": f"/downloads/{file.name}",
+                    "type": "zip" if file.suffix == ".zip" else "document"
+                })
+    
+    return {
+        "downloads": downloads,
+        "base_url": "/downloads"
+    }
+
+@api_router.get("/admin/download/{filename}")
+async def download_file(filename: str, admin: dict = Depends(require_admin)):
+    """Download a specific file (admin only)"""
+    file_path = ROOT_DIR / "static" / "downloads" / filename
+    
+    if not file_path.exists():
+        raise HTTPException(status_code=404, detail="File not found")
+    
+    return FileResponse(
+        path=str(file_path),
+        filename=filename,
+        media_type="application/octet-stream"
+    )
+
 # Include the router in the main app
 app.include_router(api_router)
 
