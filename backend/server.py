@@ -1149,6 +1149,109 @@ async def admin_get_stats(admin: dict = Depends(require_admin)):
         "total_volume": round(total_volume, 2)
     }
 
+# ============ LANDING PAGE ENDPOINTS ============
+
+@api_router.get("/landing-page")
+async def get_landing_page():
+    """Get landing page content (public)"""
+    content = await db.landing_page.find_one({"id": "landing_page"}, {"_id": 0})
+    if not content:
+        content = LandingPageContent().model_dump()
+        content["updated_at"] = content["updated_at"].isoformat()
+        await db.landing_page.insert_one(content)
+    return content
+
+@api_router.get("/admin/landing-page")
+async def admin_get_landing_page(admin: dict = Depends(require_admin)):
+    """Get landing page content for editing"""
+    content = await db.landing_page.find_one({"id": "landing_page"}, {"_id": 0})
+    if not content:
+        content = LandingPageContent().model_dump()
+        content["updated_at"] = content["updated_at"].isoformat()
+        await db.landing_page.insert_one(content)
+    return content
+
+@api_router.put("/admin/landing-page")
+async def admin_update_landing_page(
+    hero_title: Optional[str] = None,
+    hero_subtitle: Optional[str] = None,
+    hero_cta: Optional[str] = None,
+    stat_1_value: Optional[str] = None,
+    stat_1_label: Optional[str] = None,
+    stat_2_value: Optional[str] = None,
+    stat_2_label: Optional[str] = None,
+    stat_3_value: Optional[str] = None,
+    stat_3_label: Optional[str] = None,
+    stat_4_value: Optional[str] = None,
+    stat_4_label: Optional[str] = None,
+    feature_1_title: Optional[str] = None,
+    feature_1_desc: Optional[str] = None,
+    feature_2_title: Optional[str] = None,
+    feature_2_desc: Optional[str] = None,
+    feature_3_title: Optional[str] = None,
+    feature_3_desc: Optional[str] = None,
+    feature_4_title: Optional[str] = None,
+    feature_4_desc: Optional[str] = None,
+    feature_5_title: Optional[str] = None,
+    feature_5_desc: Optional[str] = None,
+    feature_6_title: Optional[str] = None,
+    feature_6_desc: Optional[str] = None,
+    testimonial_1_text: Optional[str] = None,
+    testimonial_1_author: Optional[str] = None,
+    testimonial_1_role: Optional[str] = None,
+    testimonial_2_text: Optional[str] = None,
+    testimonial_2_author: Optional[str] = None,
+    testimonial_2_role: Optional[str] = None,
+    testimonial_3_text: Optional[str] = None,
+    testimonial_3_author: Optional[str] = None,
+    testimonial_3_role: Optional[str] = None,
+    footer_text: Optional[str] = None,
+    admin: dict = Depends(require_admin)
+):
+    """Update landing page content"""
+    updates = {"updated_at": datetime.now(timezone.utc).isoformat()}
+    
+    # Add all non-None values to updates
+    local_vars = locals()
+    for field in ["hero_title", "hero_subtitle", "hero_cta",
+                  "stat_1_value", "stat_1_label", "stat_2_value", "stat_2_label",
+                  "stat_3_value", "stat_3_label", "stat_4_value", "stat_4_label",
+                  "feature_1_title", "feature_1_desc", "feature_2_title", "feature_2_desc",
+                  "feature_3_title", "feature_3_desc", "feature_4_title", "feature_4_desc",
+                  "feature_5_title", "feature_5_desc", "feature_6_title", "feature_6_desc",
+                  "testimonial_1_text", "testimonial_1_author", "testimonial_1_role",
+                  "testimonial_2_text", "testimonial_2_author", "testimonial_2_role",
+                  "testimonial_3_text", "testimonial_3_author", "testimonial_3_role",
+                  "footer_text"]:
+        if local_vars.get(field) is not None:
+            updates[field] = local_vars[field]
+    
+    await db.landing_page.update_one(
+        {"id": "landing_page"},
+        {"$set": updates},
+        upsert=True
+    )
+    
+    return {"success": True, "message": "Landing page updated"}
+
+@api_router.get("/public/stats")
+async def get_public_stats():
+    """Get public statistics for landing page"""
+    total_users = await db.users.count_documents({"is_admin": {"$ne": True}})
+    total_trades = await db.trades.count_documents({})
+    total_signals = await db.signals.count_documents({})
+    
+    # Calculate total volume
+    trades = await db.trades.find({}, {"lot_size": 1, "entry_price": 1}).to_list(10000)
+    total_volume = sum(t.get("lot_size", 0) * t.get("entry_price", 0) for t in trades)
+    
+    return {
+        "total_users": total_users,
+        "total_trades": total_trades,
+        "total_signals": total_signals,
+        "total_volume": round(total_volume, 2)
+    }
+
 # ============ CRYPTO PAYMENT ENDPOINTS ============
 
 @api_router.get("/payments/addresses")
