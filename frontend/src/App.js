@@ -91,6 +91,12 @@ const api = {
   validateLicense: (key) => axios.post(`${API}/licenses/validate?key=${key}`),
   getSettings: () => axios.get(`${API}/settings`),
   getMt5Status: () => axios.get(`${API}/settings/mt5-status`),
+  // Bot APIs
+  getBotStatus: () => axios.get(`${API}/bot/status`),
+  startBot: (params) => axios.post(`${API}/bot/start`, null, { params }),
+  stopBot: () => axios.post(`${API}/bot/stop`),
+  scanNow: () => axios.post(`${API}/bot/scan-now`),
+  updateBotConfig: (params) => axios.put(`${API}/bot/config`, null, { params }),
 };
 
 // Components
