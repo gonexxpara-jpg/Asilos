@@ -1026,6 +1026,18 @@ class APITester:
             self.test_user_ranking_get()
             self.test_claim_tier_reward()
             self.test_leaderboard_get()
+            
+            print("\n🏊 Testing Pool Trading APIs...")
+            self.test_pool_settings_get()
+            self.test_pool_settings_update()
+            self.test_pool_invest()
+            self.test_pool_investments_get()
+            self.test_pool_transactions_get()
+            self.test_pool_withdraw()
+            self.test_pool_stats()
+            self.test_trade_mode_get()
+            self.test_trade_mode_set()
+            self.test_pool_calculate_returns()
         
         # Summary
         print("\n" + "="*60)
