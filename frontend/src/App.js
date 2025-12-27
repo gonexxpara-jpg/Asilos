@@ -196,6 +196,7 @@ const Sidebar = ({ activeTab, setActiveTab, sidebarOpen, setSidebarOpen, botActi
   const userTabs = [
     { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
     { id: "bot", label: "Auto Bot", icon: Bot, highlight: botActive },
+    { id: "pool", label: "Pool Trading", icon: PiggyBank },
     { id: "signals", label: "Signals", icon: Zap },
     { id: "trades", label: "Trades", icon: Target },
     { id: "copytrade", label: "Copy Trade", icon: Copy },
@@ -215,6 +216,7 @@ const Sidebar = ({ activeTab, setActiveTab, sidebarOpen, setSidebarOpen, botActi
     { id: "admin-payments", label: "Payments", icon: CreditCard },
     { id: "admin-landing", label: "Edit Landing Page", icon: Edit3 },
     { id: "admin-rankings", label: "Ranking Settings", icon: Trophy },
+    { id: "admin-pool", label: "Pool Settings", icon: PiggyBank },
     { id: "admin-downloads", label: "Downloads", icon: Rocket },
     { id: "admin-settings", label: "Platform Settings", icon: Settings },
   ];
