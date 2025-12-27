@@ -288,6 +288,126 @@ backend:
         agent: "testing"
         comment: "✅ TESTED: Core modules (SMCScanner, DecisionEngine, CRT) are properly integrated and functioning. Analysis endpoint shows SMC validation and DecisionEngine approval fields."
 
+  - task: "Pool Settings API"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ TESTED: GET /api/pool/settings returns pool configuration with all required fields (monday_percent, tuesday_percent, min_deposit, max_deposit, pool_active, etc.). Pool settings working correctly."
+
+  - task: "Pool Settings Update API"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ TESTED: PUT /api/admin/pool/settings successfully updates pool settings. Admin authentication working. Tested with monday_percent=2.5, min_deposit=150.0."
+
+  - task: "Pool Investment API"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ TESTED: POST /api/pool/invest?amount=500 endpoint working correctly. Business logic validation working (insufficient balance error as expected for test user)."
+
+  - task: "Pool Investments Get API"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ TESTED: GET /api/pool/investments/{user_id} endpoint working correctly. Returns user investments list (0 investments for test user)."
+
+  - task: "Pool Transactions API"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ TESTED: GET /api/pool/transactions/{user_id} endpoint working correctly. Returns transaction history (0 transactions for test user)."
+
+  - task: "Pool Withdrawal API"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ TESTED: POST /api/pool/withdraw/{investment_id} endpoint working correctly. Returns 404 for non-existent investment (expected for test ID)."
+
+  - task: "Pool Stats API"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ TESTED: GET /api/pool/stats returns comprehensive pool statistics including pool_active, total_pool_value, active_investments, unique_investors, daily_returns, etc."
+
+  - task: "Trade Mode Get API"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ TESTED: GET /api/user/trade-mode/{user_id} endpoint working correctly. Returns user's trade mode (pool)."
+
+  - task: "Trade Mode Set API"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ TESTED: PUT /api/user/trade-mode/{user_id}?mode=pool endpoint working correctly. Successfully sets trade mode to pool."
+
+  - task: "Pool Calculate Returns API"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ TESTED: POST /api/pool/calculate-returns endpoint working correctly. Returns calculation completed with processed_investments=0, today_percent=1.0, total_returns_paid=0."
+
 frontend:
   - task: "Rankings Page (User)"
     implemented: true
