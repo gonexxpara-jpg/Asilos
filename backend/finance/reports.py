@@ -201,7 +201,7 @@ class ReportGenerator:
         
         trades = []
         withdrawals = []
-        deposits = []
+        # deposits = []  # Reserved for future use
         
         if self.db:
             trades = await self.db.trades.find({
