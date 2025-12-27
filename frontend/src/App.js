@@ -1477,13 +1477,19 @@ const BotPage = ({ store }) => {
 
 const TradesPage = ({ store }) => {
   const [trades, setTrades] = useState([]);
+  const [signals, setSignals] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [viewMode, setViewMode] = useState('table'); // 'table' or 'cards'
 
   const loadTrades = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api.getTrades();
-      setTrades(res.data.trades);
+      const [tradesRes, signalsRes] = await Promise.all([
+        api.getTrades(),
+        api.getSignals()
+      ]);
+      setTrades(tradesRes.data.trades);
+      setSignals(signalsRes.data.signals || []);
     } catch (error) {
       console.error("Error loading trades:", error);
     }
@@ -1507,49 +1513,238 @@ const TradesPage = ({ store }) => {
   const openTrades = trades.filter((t) => t.status === "open");
   const closedTrades = trades.filter((t) => t.status === "closed");
 
+  // Create numbered array 1-300 for display slots
+  const tradeSlots = Array.from({ length: 300 }, (_, i) => i + 1);
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-white">Trades</h1>
-        <button
-          onClick={loadTrades}
-          className="p-2 bg-slate-700 hover:bg-slate-600 text-white rounded-lg transition-colors"
-          data-testid="refresh-trades-btn"
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
-        </button>
+        <h1 className="text-2xl font-bold text-white">Trades & Signals</h1>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setViewMode(viewMode === 'table' ? 'cards' : 'table')}
+            className="px-3 py-2 bg-slate-700 hover:bg-slate-600 text-white text-sm rounded-lg transition-colors"
+          >
+            {viewMode === 'table' ? 'Card View' : 'Table View'}
+          </button>
+          <button
+            onClick={loadTrades}
+            className="p-2 bg-slate-700 hover:bg-slate-600 text-white rounded-lg transition-colors"
+            data-testid="refresh-trades-btn"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+          </button>
+        </div>
       </div>
 
-      <div className="space-y-6">
-        <div>
-          <h2 className="text-lg font-medium text-white mb-3">Open Positions ({openTrades.length})</h2>
-          {openTrades.length === 0 ? (
+      {/* Signals Observer Panel */}
+      <div className="bg-gradient-to-r from-blue-900/50 to-purple-900/50 rounded-xl p-4 border border-blue-500/30">
+        <div className="flex items-center gap-2 mb-3">
+          <Zap className="w-5 h-5 text-yellow-400" />
+          <h2 className="text-lg font-medium text-white">Signal Observer ({signals.length})</h2>
+          <span className="ml-auto px-2 py-1 bg-green-500/20 text-green-400 text-xs rounded-full animate-pulse">
+            LIVE
+          </span>
+        </div>
+        {signals.length === 0 ? (
+          <p className="text-slate-400 text-sm">No active signals. Generate signals from the Signals tab.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-slate-400 text-xs border-b border-slate-600">
+                  <th className="text-left py-2 px-2 w-12">#</th>
+                  <th className="text-left py-2 px-2">Symbol</th>
+                  <th className="text-left py-2 px-2">Direction</th>
+                  <th className="text-right py-2 px-2">Entry</th>
+                  <th className="text-right py-2 px-2">SL</th>
+                  <th className="text-right py-2 px-2">TP</th>
+                  <th className="text-right py-2 px-2">AI Score</th>
+                  <th className="text-center py-2 px-2">Confirm</th>
+                </tr>
+              </thead>
+              <tbody>
+                {signals.slice(0, 20).map((signal, idx) => (
+                  <tr key={signal.id} className="border-b border-slate-700/50 hover:bg-slate-700/30">
+                    <td className="py-2 px-2 text-slate-500 font-mono">{String(idx + 1).padStart(3, '0')}</td>
+                    <td className="py-2 px-2 text-white font-medium">{signal.symbol}</td>
+                    <td className="py-2 px-2">
+                      <span className={`px-2 py-0.5 rounded text-xs font-medium ${
+                        signal.direction === "BUY" ? "bg-green-500/20 text-green-400" : "bg-red-500/20 text-red-400"
+                      }`}>
+                        {signal.direction}
+                      </span>
+                    </td>
+                    <td className="py-2 px-2 text-right text-white font-mono">{signal.entry?.toFixed(5)}</td>
+                    <td className="py-2 px-2 text-right text-red-400 font-mono">{signal.stop_loss?.toFixed(5)}</td>
+                    <td className="py-2 px-2 text-right text-green-400 font-mono">{signal.take_profit?.toFixed(5)}</td>
+                    <td className="py-2 px-2 text-right">
+                      <span className={`font-medium ${signal.ai_score >= 70 ? 'text-green-400' : signal.ai_score >= 50 ? 'text-yellow-400' : 'text-red-400'}`}>
+                        {signal.ai_score}%
+                      </span>
+                    </td>
+                    <td className="py-2 px-2 text-center">
+                      {signal.crt && <span className="px-1 py-0.5 bg-purple-500/20 text-purple-400 text-xs rounded mr-1">CRT</span>}
+                      {signal.tbs && <span className="px-1 py-0.5 bg-blue-500/20 text-blue-400 text-xs rounded">TBS</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Active Trades Table View */}
+      <div className="space-y-4">
+        <div className="flex items-center gap-2">
+          <Target className="w-5 h-5 text-green-400" />
+          <h2 className="text-lg font-medium text-white">Active Trades ({openTrades.length}/300)</h2>
+        </div>
+        
+        {viewMode === 'table' ? (
+          <div className="bg-slate-800 rounded-xl border border-slate-700 overflow-hidden">
+            <div className="overflow-x-auto max-h-96 overflow-y-auto">
+              <table className="w-full text-sm">
+                <thead className="sticky top-0 bg-slate-900">
+                  <tr className="text-slate-400 text-xs border-b border-slate-600">
+                    <th className="text-left py-3 px-3 w-16">#</th>
+                    <th className="text-left py-3 px-3">Symbol</th>
+                    <th className="text-left py-3 px-3">Direction</th>
+                    <th className="text-right py-3 px-3">Entry</th>
+                    <th className="text-right py-3 px-3">Lot</th>
+                    <th className="text-right py-3 px-3">SL</th>
+                    <th className="text-right py-3 px-3">TP</th>
+                    <th className="text-center py-3 px-3">Status</th>
+                    <th className="text-center py-3 px-3">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {tradeSlots.map((slot) => {
+                    const trade = openTrades[slot - 1];
+                    return (
+                      <tr 
+                        key={slot} 
+                        className={`border-b border-slate-700/30 ${trade ? 'bg-slate-800 hover:bg-slate-700/50' : 'bg-slate-800/30'}`}
+                      >
+                        <td className="py-2 px-3 text-slate-500 font-mono text-xs">{String(slot).padStart(3, '0')}</td>
+                        {trade ? (
+                          <>
+                            <td className="py-2 px-3 text-white font-medium">{trade.symbol}</td>
+                            <td className="py-2 px-3">
+                              <span className={`px-2 py-0.5 rounded text-xs font-medium ${
+                                trade.direction === "BUY" ? "bg-green-500/20 text-green-400" : "bg-red-500/20 text-red-400"
+                              }`}>
+                                {trade.direction}
+                              </span>
+                            </td>
+                            <td className="py-2 px-3 text-right text-white font-mono">{trade.entry_price?.toFixed(5)}</td>
+                            <td className="py-2 px-3 text-right text-white font-mono">{trade.lot_size}</td>
+                            <td className="py-2 px-3 text-right text-red-400 font-mono">{trade.stop_loss?.toFixed(5)}</td>
+                            <td className="py-2 px-3 text-right text-green-400 font-mono">{trade.take_profit?.toFixed(5)}</td>
+                            <td className="py-2 px-3 text-center">
+                              <span className="px-2 py-0.5 bg-blue-500/20 text-blue-400 text-xs rounded-full animate-pulse">
+                                OPEN
+                              </span>
+                            </td>
+                            <td className="py-2 px-3 text-center">
+                              <button
+                                onClick={() => closeTrade(trade)}
+                                className="px-2 py-1 bg-red-600 hover:bg-red-700 text-white text-xs rounded transition-colors"
+                                data-testid={`close-trade-${trade.id}`}
+                              >
+                                Close
+                              </button>
+                            </td>
+                          </>
+                        ) : (
+                          <>
+                            <td className="py-2 px-3 text-slate-600">—</td>
+                            <td className="py-2 px-3 text-slate-600">—</td>
+                            <td className="py-2 px-3 text-slate-600 text-right">—</td>
+                            <td className="py-2 px-3 text-slate-600 text-right">—</td>
+                            <td className="py-2 px-3 text-slate-600 text-right">—</td>
+                            <td className="py-2 px-3 text-slate-600 text-right">—</td>
+                            <td className="py-2 px-3 text-center">
+                              <span className="text-slate-600 text-xs">Empty</span>
+                            </td>
+                            <td className="py-2 px-3"></td>
+                          </>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ) : (
+          openTrades.length === 0 ? (
             <div className="bg-slate-800 rounded-xl p-6 border border-slate-700 text-center">
               <p className="text-slate-400">No open positions</p>
             </div>
           ) : (
             <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {openTrades.map((trade) => (
-                <TradeCard key={trade.id} trade={trade} onClose={closeTrade} />
+              {openTrades.map((trade, idx) => (
+                <div key={trade.id} className="relative">
+                  <span className="absolute -top-2 -left-2 bg-slate-900 text-slate-400 text-xs font-mono px-2 py-1 rounded border border-slate-600">
+                    #{String(idx + 1).padStart(3, '0')}
+                  </span>
+                  <TradeCard trade={trade} onClose={closeTrade} />
+                </div>
               ))}
             </div>
-          )}
-        </div>
+          )
+        )}
+      </div>
 
-        <div>
-          <h2 className="text-lg font-medium text-white mb-3">Trade History ({closedTrades.length})</h2>
-          {closedTrades.length === 0 ? (
-            <div className="bg-slate-800 rounded-xl p-6 border border-slate-700 text-center">
-              <p className="text-slate-400">No trade history</p>
+      {/* Trade History */}
+      <div>
+        <h2 className="text-lg font-medium text-white mb-3">Trade History ({closedTrades.length})</h2>
+        {closedTrades.length === 0 ? (
+          <div className="bg-slate-800 rounded-xl p-6 border border-slate-700 text-center">
+            <p className="text-slate-400">No trade history</p>
+          </div>
+        ) : (
+          <div className="bg-slate-800 rounded-xl border border-slate-700 overflow-hidden">
+            <div className="overflow-x-auto max-h-64 overflow-y-auto">
+              <table className="w-full text-sm">
+                <thead className="sticky top-0 bg-slate-900">
+                  <tr className="text-slate-400 text-xs border-b border-slate-600">
+                    <th className="text-left py-3 px-3 w-16">#</th>
+                    <th className="text-left py-3 px-3">Symbol</th>
+                    <th className="text-left py-3 px-3">Direction</th>
+                    <th className="text-right py-3 px-3">Entry</th>
+                    <th className="text-right py-3 px-3">Close</th>
+                    <th className="text-right py-3 px-3">Lot</th>
+                    <th className="text-right py-3 px-3">P&L</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {closedTrades.map((trade, idx) => (
+                    <tr key={trade.id} className="border-b border-slate-700/30 hover:bg-slate-700/30">
+                      <td className="py-2 px-3 text-slate-500 font-mono text-xs">{String(idx + 1).padStart(3, '0')}</td>
+                      <td className="py-2 px-3 text-white font-medium">{trade.symbol}</td>
+                      <td className="py-2 px-3">
+                        <span className={`px-2 py-0.5 rounded text-xs font-medium ${
+                          trade.direction === "BUY" ? "bg-green-500/20 text-green-400" : "bg-red-500/20 text-red-400"
+                        }`}>
+                          {trade.direction}
+                        </span>
+                      </td>
+                      <td className="py-2 px-3 text-right text-white font-mono">{trade.entry_price?.toFixed(5)}</td>
+                      <td className="py-2 px-3 text-right text-white font-mono">{trade.close_price?.toFixed(5)}</td>
+                      <td className="py-2 px-3 text-right text-white font-mono">{trade.lot_size}</td>
+                      <td className={`py-2 px-3 text-right font-medium ${trade.pnl >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                        {trade.pnl >= 0 ? '+' : ''}${trade.pnl?.toFixed(2)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          ) : (
-            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {closedTrades.map((trade) => (
-                <TradeCard key={trade.id} trade={trade} />
-              ))}
-            </div>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );
