@@ -359,6 +359,10 @@ class UserRanking(BaseModel):
 
 # ============ SMC TRADING LOGIC ============
 
+# Initialize core trading modules
+smc_scanner = SMCScanner()
+decision_engine = DecisionEngine(ai_threshold=80)
+
 def detect_structure(candles: List[dict]) -> str:
     """Detect market structure - BOS or CHoCH"""
     if len(candles) < 4:
