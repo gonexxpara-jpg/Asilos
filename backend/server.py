@@ -589,10 +589,12 @@ def generate_trade_signal_advanced(candles: List[dict], spread: float = 2.0) -> 
     
     return signal
 
-def trade_decision_engine(candles: List[dict], account: Dict, symbol: str, hour: int) -> Optional[Dict]:
+def trade_decision_engine(candles: List[dict], account: Dict, symbol: str, hour: int, spread: float = 2.0) -> Optional[Dict]:
     """
     Trade Decision Engine with Risk Filters
-    Flow: Entry Blockers → Strategy Check → Signal
+    Flow: Entry Blockers → Strategy Check → DecisionEngine Approval → Signal
+    
+    Now integrates with DecisionEngine.approve() for strict rule validation.
     """
     # ENTRY BLOCKERS
     
@@ -606,14 +608,22 @@ def trade_decision_engine(candles: List[dict], account: Dict, symbol: str, hour:
     if not drawdown_guard(start_balance, current_balance):
         return {"blocked": True, "reason": "Max drawdown reached"}
     
-    # STRATEGY CHECK
-    signal = generate_trade_signal_advanced(candles)
+    # STRATEGY CHECK - now includes spread for approval
+    signal = generate_trade_signal_advanced(candles, spread=spread)
     if not signal:
         return {"blocked": True, "reason": "No valid signal"}
     
-    # AI Score threshold
+    # AI Score threshold (legacy check, now also enforced by DecisionEngine)
     if signal["ai_score"] < 70:
         return {"blocked": True, "reason": f"AI score too low: {signal['ai_score']}"}
+    
+    # DECISION ENGINE APPROVAL (strict rules: ai>=80, rr>=3, spread<=3, etc.)
+    if not signal.get("approved"):
+        return {
+            "blocked": True, 
+            "reason": "DecisionEngine rejected: Rules not met (AI>=80, RR>=3, Spread<=3)",
+            "signal": signal  # Include signal for debugging
+        }
     
     return signal
 
