@@ -41,7 +41,6 @@ def trade_router(mode: str, signal: Dict) -> Dict:
     
     if mode in ["POOL_ONLY", "BOTH"]:
         # Execute on Pool
-        pool = PoolExecutor()
         results["pool"] = {
             "success": True,
             "signal": signal,
