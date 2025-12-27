@@ -13,6 +13,26 @@ from datetime import datetime, timezone, date
 logger = logging.getLogger(__name__)
 
 
+# Simple profit guard function
+def profit_guard(position) -> str:
+    """Quick profit guard check for a position.
+    
+    Args:
+        position: Position object/dict with pnl and rr attributes
+        
+    Returns:
+        Action string: "HOLD" or "TAKE_PROFIT"
+    """
+    pnl = getattr(position, 'pnl', None) or position.get('pnl', 0)
+    rr = getattr(position, 'rr', None) or position.get('rr', 0)
+    
+    if pnl <= 0:
+        return "HOLD"
+    if rr > 0 and pnl >= rr:
+        return "TAKE_PROFIT"
+    return "HOLD"
+
+
 class ProfitGuard:
     """Profit protection and management system."""
     
