@@ -1202,6 +1202,11 @@ class APITester:
             status = "✅" if result["success"] else "❌"
             print(f"  {status} {result['test']}")
         
+        print("\n📥 ADMIN DOWNLOADS APIS:")
+        for result in downloads_tests:
+            status = "✅" if result["success"] else "❌"
+            print(f"  {status} {result['test']}")
+        
         print("\n🏆 RANKING SYSTEM APIS:")
         for result in ranking_tests:
             status = "✅" if result["success"] else "❌"
