@@ -40,6 +40,35 @@ class DecisionEngine:
         self.ai_threshold = ai_threshold
         self.risk_percent = risk_percent
     
+    def approve(self, signal: Dict) -> bool:
+        """Approve a trading signal based on all confirmation rules.
+        
+        All rules must pass for signal approval:
+        - SMC confirmation (structure, liquidity, OB, FVG)
+        - CRT displacement detected
+        - TBS time confirmation
+        - AI score >= 80
+        - Risk:Reward >= 3
+        - Spread <= 3 pips
+        - Within kill zone
+        
+        Args:
+            signal: Signal dict with all analysis data
+            
+        Returns:
+            True if all rules pass, False otherwise
+        """
+        rules = [
+            signal.get("smc"),
+            signal.get("crt"),
+            signal.get("tbs"),
+            signal.get("ai_score", 0) >= 80,
+            signal.get("rr", 0) >= 3,
+            signal.get("spread", 999) <= 3,
+            signal.get("killzone")
+        ]
+        return all(rules)
+    
     def analyze(self, candles: List[dict], hour: int) -> Dict:
         """Perform complete market analysis.
         
