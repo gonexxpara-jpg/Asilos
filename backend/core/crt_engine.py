@@ -67,3 +67,21 @@ class CRTEngine:
         """
         crt = self.detect_displacement(candles)
         return crt is not None and crt.get("multiplier", 0) >= min_multiplier
+
+
+def crt_ok(candles: List[dict]) -> bool:
+    """Fast CRT check - last candle body 1.5x larger than previous.
+    
+    Simple displacement detection comparing consecutive candle bodies.
+    
+    Args:
+        candles: List of OHLCV candle data (min 2 candles)
+        
+    Returns:
+        True if CRT displacement detected, False otherwise
+    """
+    if len(candles) < 2:
+        return False
+    
+    return abs(candles[-1]["close"] - candles[-1]["open"]) > \
+           abs(candles[-2]["close"] - candles[-2]["open"]) * 1.5
