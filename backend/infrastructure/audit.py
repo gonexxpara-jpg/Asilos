@@ -14,6 +14,52 @@ import json
 
 logger = logging.getLogger(__name__)
 
+# Import for trade pipeline
+try:
+    from core.decision_engine import DecisionEngine
+    from .kafka_bus import publish
+except ImportError:
+    DecisionEngine = None
+    publish = lambda topic, data: False
+
+
+# Simple audit function
+def audit(action: str, actor: str, data: dict) -> None:
+    """Log an audit event.
+    
+    Args:
+        action: Action performed (e.g., "LOGIN", "TRADE_OPEN")
+        actor: Who performed the action (user_id or system)
+        data: Additional event data
+    """
+    print(f"[AUDIT] {actor} -> {action}: {data}")
+
+
+# Trade pipeline function
+def trade_pipeline(signal: dict) -> bool:
+    """Process trade signal through decision pipeline.
+    
+    Args:
+        signal: Trade signal to process
+        
+    Returns:
+        True if trade approved, False if rejected
+    """
+    if DecisionEngine is None:
+        audit("TRADE_ERROR", "system", {"error": "DecisionEngine not available"})
+        return False
+    
+    decision_engine = DecisionEngine()
+    
+    if not decision_engine.approve(signal):
+        publish("TRADE_REJECTED", signal)
+        audit("TRADE_REJECTED", "system", signal)
+        return False
+    
+    publish("TRADE_APPROVED", signal)
+    audit("TRADE_APPROVED", "system", signal)
+    return True
+
 
 class AuditLogger:
     """Audit logging system."""
