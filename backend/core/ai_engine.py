@@ -6,6 +6,17 @@ trading signals based on multiple confluence factors.
 from typing import Optional, Dict
 
 
+# Quick scoring function
+def quick_score(features: dict) -> int:
+    """Quick AI score calculation based on feature flags."""
+    score = 0
+    if features.get("smc"): score += 30
+    if features.get("crt"): score += 25
+    if features.get("tbs"): score += 20
+    if features.get("rr", 0) >= 3: score += 25
+    return score
+
+
 class AIEngine:
     """AI-powered signal scoring engine."""
     

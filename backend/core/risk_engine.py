@@ -6,6 +6,16 @@ drawdown management, and profit protection.
 from typing import Dict
 
 
+# Quick RR validation function
+def rr_ok(entry: float, sl: float, tp: float) -> bool:
+    """Quick check if risk-reward ratio is >= 3."""
+    risk = abs(entry - sl)
+    reward = abs(tp - entry)
+    if risk == 0:
+        return False
+    return reward / risk >= 3
+
+
 class RiskEngine:
     """Risk management and position sizing engine."""
     

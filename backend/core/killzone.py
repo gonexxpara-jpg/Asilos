@@ -7,6 +7,12 @@ from datetime import datetime
 from typing import Dict, List
 
 
+# Simple utility function
+def killzone(hour: int) -> bool:
+    """Quick check if hour is within a kill zone (London or NY)."""
+    return hour in range(7, 10) or hour in range(13, 16)
+
+
 class KillZone:
     """Trading kill zone manager."""
     

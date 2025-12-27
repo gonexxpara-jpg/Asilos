@@ -7,6 +7,12 @@ from typing import List
 from datetime import datetime
 
 
+# Simple utility function
+def tbs_ok(minutes_since_structure: int) -> bool:
+    """Quick TBS check - returns True if enough time has passed."""
+    return minutes_since_structure >= 15
+
+
 class TBSEngine:
     """Time-Based Structure confirmation engine."""
     
