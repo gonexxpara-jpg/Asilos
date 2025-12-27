@@ -2483,6 +2483,401 @@ async def admin_update_ranking_settings(
     
     return {"success": True, "updated": updates}
 
+# ============ POOL TRADING ENDPOINTS ============
+
+@api_router.get("/pool/settings")
+async def get_pool_settings():
+    """Get pool trading settings"""
+    settings = await db.pool_settings.find_one({"id": "pool_settings"}, {"_id": 0})
+    if not settings:
+        # Return default settings
+        default = PoolSettings()
+        return default.model_dump()
+    return settings
+
+@api_router.put("/admin/pool/settings")
+async def update_pool_settings(
+    monday_percent: float = Query(None),
+    tuesday_percent: float = Query(None),
+    wednesday_percent: float = Query(None),
+    thursday_percent: float = Query(None),
+    friday_percent: float = Query(None),
+    saturday_percent: float = Query(None),
+    sunday_percent: float = Query(None),
+    min_deposit: float = Query(None),
+    max_deposit: float = Query(None),
+    lock_period_days: int = Query(None),
+    withdrawal_fee_percent: float = Query(None),
+    max_pool_capacity: float = Query(None),
+    pool_active: bool = Query(None),
+    pool_paused: bool = Query(None),
+    compound_returns: bool = Query(None),
+    return_time_utc: int = Query(None),
+    user: dict = Depends(require_admin)
+):
+    """Update pool settings (admin only)"""
+    current = await db.pool_settings.find_one({"id": "pool_settings"}) or {}
+    
+    updates = {"updated_at": datetime.now(timezone.utc).isoformat()}
+    if monday_percent is not None: updates["monday_percent"] = monday_percent
+    if tuesday_percent is not None: updates["tuesday_percent"] = tuesday_percent
+    if wednesday_percent is not None: updates["wednesday_percent"] = wednesday_percent
+    if thursday_percent is not None: updates["thursday_percent"] = thursday_percent
+    if friday_percent is not None: updates["friday_percent"] = friday_percent
+    if saturday_percent is not None: updates["saturday_percent"] = saturday_percent
+    if sunday_percent is not None: updates["sunday_percent"] = sunday_percent
+    if min_deposit is not None: updates["min_deposit"] = min_deposit
+    if max_deposit is not None: updates["max_deposit"] = max_deposit
+    if lock_period_days is not None: updates["lock_period_days"] = lock_period_days
+    if withdrawal_fee_percent is not None: updates["withdrawal_fee_percent"] = withdrawal_fee_percent
+    if max_pool_capacity is not None: updates["max_pool_capacity"] = max_pool_capacity
+    if pool_active is not None: updates["pool_active"] = pool_active
+    if pool_paused is not None: updates["pool_paused"] = pool_paused
+    if compound_returns is not None: updates["compound_returns"] = compound_returns
+    if return_time_utc is not None: updates["return_time_utc"] = return_time_utc
+    
+    await db.pool_settings.update_one(
+        {"id": "pool_settings"},
+        {"$set": {**current, **updates, "id": "pool_settings"}},
+        upsert=True
+    )
+    
+    return {"success": True, "updated": updates}
+
+@api_router.post("/pool/invest")
+async def invest_in_pool(
+    amount: float = Query(..., description="Amount to invest"),
+    user: dict = Depends(require_user)
+):
+    """Invest capital in the trading pool"""
+    user_id = user["id"]
+    
+    # Get pool settings
+    settings = await db.pool_settings.find_one({"id": "pool_settings"}) or PoolSettings().model_dump()
+    
+    # Validations
+    if not settings.get("pool_active", True):
+        raise HTTPException(400, "Pool trading is not active")
+    if settings.get("pool_paused", False):
+        raise HTTPException(400, "Pool is currently paused")
+    if amount < settings.get("min_deposit", 100):
+        raise HTTPException(400, f"Minimum deposit is ${settings.get('min_deposit', 100)}")
+    if amount > settings.get("max_deposit", 100000):
+        raise HTTPException(400, f"Maximum deposit is ${settings.get('max_deposit', 100000)}")
+    
+    # Check pool capacity
+    current_total = settings.get("current_pool_total", 0)
+    max_capacity = settings.get("max_pool_capacity", 1000000)
+    if current_total + amount > max_capacity:
+        raise HTTPException(400, f"Pool capacity exceeded. Available: ${max_capacity - current_total}")
+    
+    # Check user balance
+    db_user = await db.users.find_one({"id": user_id})
+    if not db_user or db_user.get("balance", 0) < amount:
+        raise HTTPException(400, "Insufficient balance")
+    
+    # Calculate lock period
+    lock_days = settings.get("lock_period_days", 7)
+    lock_until = datetime.now(timezone.utc) + timedelta(days=lock_days)
+    
+    # Create investment
+    investment = PoolInvestment(
+        user_id=user_id,
+        capital=amount,
+        current_value=amount,
+        lock_until=lock_until
+    )
+    
+    # Deduct from user balance
+    await db.users.update_one(
+        {"id": user_id},
+        {"$inc": {"balance": -amount}}
+    )
+    
+    # Save investment
+    await db.pool_investments.insert_one(investment.model_dump())
+    
+    # Update pool total
+    await db.pool_settings.update_one(
+        {"id": "pool_settings"},
+        {"$inc": {"current_pool_total": amount}},
+        upsert=True
+    )
+    
+    # Record transaction
+    tx = PoolTransaction(
+        user_id=user_id,
+        investment_id=investment.id,
+        type="deposit",
+        amount=amount,
+        balance_after=amount,
+        description=f"Pool investment of ${amount}"
+    )
+    await db.pool_transactions.insert_one(tx.model_dump())
+    
+    return {
+        "success": True,
+        "investment": investment.model_dump(),
+        "message": f"Successfully invested ${amount} in pool. Locked until {lock_until.strftime('%Y-%m-%d')}"
+    }
+
+@api_router.get("/pool/investments/{user_id}")
+async def get_user_pool_investments(user_id: str, user: dict = Depends(require_user)):
+    """Get user's pool investments"""
+    investments = await db.pool_investments.find(
+        {"user_id": user_id, "status": {"$ne": "withdrawn"}},
+        {"_id": 0}
+    ).to_list(100)
+    
+    total_invested = sum(i.get("capital", 0) for i in investments)
+    total_current = sum(i.get("current_value", 0) for i in investments)
+    total_returns = sum(i.get("total_returns", 0) for i in investments)
+    
+    return {
+        "investments": investments,
+        "summary": {
+            "total_invested": round(total_invested, 2),
+            "total_current_value": round(total_current, 2),
+            "total_returns": round(total_returns, 2),
+            "profit_percent": round((total_current - total_invested) / total_invested * 100, 2) if total_invested > 0 else 0
+        }
+    }
+
+@api_router.post("/pool/withdraw/{investment_id}")
+async def withdraw_from_pool(
+    investment_id: str,
+    user: dict = Depends(require_user)
+):
+    """Withdraw investment from pool"""
+    user_id = user["id"]
+    
+    # Get investment
+    investment = await db.pool_investments.find_one({
+        "id": investment_id,
+        "user_id": user_id,
+        "status": "active"
+    })
+    
+    if not investment:
+        raise HTTPException(404, "Investment not found or already withdrawn")
+    
+    # Check lock period
+    lock_until = investment.get("lock_until")
+    if lock_until:
+        if isinstance(lock_until, str):
+            lock_until = datetime.fromisoformat(lock_until.replace("Z", "+00:00"))
+        if datetime.now(timezone.utc) < lock_until:
+            days_left = (lock_until - datetime.now(timezone.utc)).days
+            raise HTTPException(400, f"Investment is locked for {days_left} more days")
+    
+    # Get pool settings for fee
+    settings = await db.pool_settings.find_one({"id": "pool_settings"}) or {}
+    fee_percent = settings.get("withdrawal_fee_percent", 2.0)
+    
+    current_value = investment.get("current_value", 0)
+    fee = current_value * (fee_percent / 100)
+    net_amount = current_value - fee
+    
+    # Update investment status
+    await db.pool_investments.update_one(
+        {"id": investment_id},
+        {"$set": {
+            "status": "withdrawn",
+            "withdrawn_at": datetime.now(timezone.utc).isoformat()
+        }}
+    )
+    
+    # Add to user balance
+    await db.users.update_one(
+        {"id": user_id},
+        {"$inc": {"balance": net_amount, "profit": investment.get("total_returns", 0)}}
+    )
+    
+    # Update pool total
+    await db.pool_settings.update_one(
+        {"id": "pool_settings"},
+        {"$inc": {"current_pool_total": -investment.get("capital", 0)}}
+    )
+    
+    # Record transaction
+    tx = PoolTransaction(
+        user_id=user_id,
+        investment_id=investment_id,
+        type="withdrawal",
+        amount=net_amount,
+        balance_after=0,
+        description=f"Pool withdrawal: ${current_value} - ${fee} fee = ${net_amount}"
+    )
+    await db.pool_transactions.insert_one(tx.model_dump())
+    
+    return {
+        "success": True,
+        "withdrawn": round(net_amount, 2),
+        "fee": round(fee, 2),
+        "message": f"Successfully withdrew ${net_amount:.2f} (fee: ${fee:.2f})"
+    }
+
+@api_router.get("/pool/transactions/{user_id}")
+async def get_pool_transactions(user_id: str, limit: int = 50, user: dict = Depends(require_user)):
+    """Get user's pool transaction history"""
+    transactions = await db.pool_transactions.find(
+        {"user_id": user_id},
+        {"_id": 0}
+    ).sort("created_at", -1).limit(limit).to_list(limit)
+    
+    return {"transactions": transactions}
+
+@api_router.get("/pool/stats")
+async def get_pool_stats(user: dict = Depends(require_user)):
+    """Get overall pool statistics"""
+    settings = await db.pool_settings.find_one({"id": "pool_settings"}) or PoolSettings().model_dump()
+    
+    # Count active investments
+    active_investments = await db.pool_investments.count_documents({"status": "active"})
+    unique_investors = len(await db.pool_investments.distinct("user_id", {"status": "active"}))
+    
+    # Today's return percentage
+    today = datetime.now(timezone.utc).weekday()
+    day_percents = [
+        settings.get("monday_percent", 2.0),
+        settings.get("tuesday_percent", 3.0),
+        settings.get("wednesday_percent", 2.5),
+        settings.get("thursday_percent", 3.0),
+        settings.get("friday_percent", 2.0),
+        settings.get("saturday_percent", 1.0),
+        settings.get("sunday_percent", 1.0),
+    ]
+    today_percent = day_percents[today]
+    
+    return {
+        "pool_active": settings.get("pool_active", True),
+        "pool_paused": settings.get("pool_paused", False),
+        "total_pool_value": settings.get("current_pool_total", 0),
+        "max_capacity": settings.get("max_pool_capacity", 1000000),
+        "capacity_used_percent": round(settings.get("current_pool_total", 0) / settings.get("max_pool_capacity", 1000000) * 100, 1),
+        "active_investments": active_investments,
+        "unique_investors": unique_investors,
+        "today_return_percent": today_percent,
+        "daily_returns": {
+            "monday": settings.get("monday_percent", 2.0),
+            "tuesday": settings.get("tuesday_percent", 3.0),
+            "wednesday": settings.get("wednesday_percent", 2.5),
+            "thursday": settings.get("thursday_percent", 3.0),
+            "friday": settings.get("friday_percent", 2.0),
+            "saturday": settings.get("saturday_percent", 1.0),
+            "sunday": settings.get("sunday_percent", 1.0),
+        },
+        "min_deposit": settings.get("min_deposit", 100),
+        "max_deposit": settings.get("max_deposit", 100000),
+        "lock_period_days": settings.get("lock_period_days", 7),
+        "withdrawal_fee_percent": settings.get("withdrawal_fee_percent", 2.0),
+        "compound_returns": settings.get("compound_returns", True)
+    }
+
+@api_router.post("/pool/calculate-returns")
+async def calculate_daily_returns(user: dict = Depends(require_admin)):
+    """Manually trigger daily return calculation (admin only)"""
+    return await process_pool_returns()
+
+async def process_pool_returns():
+    """Process daily returns for all active pool investments"""
+    settings = await db.pool_settings.find_one({"id": "pool_settings"}) or {}
+    
+    if not settings.get("pool_active", True) or settings.get("pool_paused", False):
+        return {"success": False, "message": "Pool is not active"}
+    
+    # Get today's percentage
+    today = datetime.now(timezone.utc).weekday()
+    day_percents = [
+        settings.get("monday_percent", 2.0),
+        settings.get("tuesday_percent", 3.0),
+        settings.get("wednesday_percent", 2.5),
+        settings.get("thursday_percent", 3.0),
+        settings.get("friday_percent", 2.0),
+        settings.get("saturday_percent", 1.0),
+        settings.get("sunday_percent", 1.0),
+    ]
+    today_percent = day_percents[today]
+    today_date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    
+    # Get all active investments that haven't received today's return
+    investments = await db.pool_investments.find({
+        "status": "active",
+        "last_return_date": {"$ne": today_date}
+    }).to_list(10000)
+    
+    compound = settings.get("compound_returns", True)
+    processed = 0
+    total_returns_paid = 0
+    
+    for inv in investments:
+        # Calculate return based on compound setting
+        base_amount = inv.get("current_value", 0) if compound else inv.get("capital", 0)
+        daily_return = base_amount * (today_percent / 100)
+        
+        new_current = inv.get("current_value", 0) + daily_return
+        new_total_returns = inv.get("total_returns", 0) + daily_return
+        
+        # Update investment
+        await db.pool_investments.update_one(
+            {"id": inv["id"]},
+            {"$set": {
+                "current_value": round(new_current, 2),
+                "total_returns": round(new_total_returns, 2),
+                "last_return_date": today_date
+            }}
+        )
+        
+        # Record transaction
+        tx = PoolTransaction(
+            user_id=inv["user_id"],
+            investment_id=inv["id"],
+            type="return",
+            amount=daily_return,
+            balance_after=new_current,
+            description=f"Daily return {today_percent}% = ${daily_return:.2f}"
+        )
+        await db.pool_transactions.insert_one(tx.model_dump())
+        
+        processed += 1
+        total_returns_paid += daily_return
+    
+    return {
+        "success": True,
+        "processed_investments": processed,
+        "today_percent": today_percent,
+        "total_returns_paid": round(total_returns_paid, 2),
+        "date": today_date
+    }
+
+@api_router.get("/user/trade-mode/{user_id}")
+async def get_user_trade_mode(user_id: str, user: dict = Depends(require_user)):
+    """Get user's current trade mode"""
+    mode = await db.user_trade_modes.find_one({"user_id": user_id}, {"_id": 0})
+    return {"mode": mode.get("mode", "pool") if mode else "pool"}
+
+@api_router.put("/user/trade-mode/{user_id}")
+async def set_user_trade_mode(
+    user_id: str,
+    mode: str = Query(..., description="Trade mode: live or pool"),
+    user: dict = Depends(require_user)
+):
+    """Set user's trade mode"""
+    if mode not in ["live", "pool"]:
+        raise HTTPException(400, "Mode must be 'live' or 'pool'")
+    
+    await db.user_trade_modes.update_one(
+        {"user_id": user_id},
+        {"$set": {
+            "user_id": user_id,
+            "mode": mode,
+            "updated_at": datetime.now(timezone.utc).isoformat()
+        }},
+        upsert=True
+    )
+    
+    return {"success": True, "mode": mode}
+
 # ============ AUTO-TRADING BOT ENDPOINTS ============
 
 async def scan_symbol_for_signal(symbol: str, source: str = "mock") -> Optional[Dict]:
