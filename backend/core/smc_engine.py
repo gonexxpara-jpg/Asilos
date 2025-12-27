@@ -103,7 +103,7 @@ class SMCEngine:
         if len(candles) < 3:
             return None
         
-        a, b, c = candles[-3], candles[-2], candles[-1]
+        a, _, c = candles[-3], candles[-2], candles[-1]
         
         # Bullish FVG: Gap between candle 1 high and candle 3 low
         if a["high"] < c["low"]:
