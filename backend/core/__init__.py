@@ -1,10 +1,10 @@
 """Core trading logic modules."""
 from .smc_engine import SMCEngine, SMCScanner
 from .crt_engine import CRTEngine, crt_ok
-from .tbs_engine import TBSEngine
-from .ai_engine import AIEngine
-from .risk_engine import RiskEngine
-from .killzone import KillZone
+from .tbs_engine import TBSEngine, tbs_ok
+from .ai_engine import AIEngine, quick_score
+from .risk_engine import RiskEngine, rr_ok
+from .killzone import KillZone, killzone
 from .validators import Validators
 from .decision_engine import DecisionEngine
 
@@ -13,10 +13,14 @@ __all__ = [
     'SMCScanner',
     'CRTEngine',
     'crt_ok',
-    'TBSEngine', 
+    'TBSEngine',
+    'tbs_ok',
     'AIEngine',
+    'quick_score',
     'RiskEngine',
+    'rr_ok',
     'KillZone',
+    'killzone',
     'Validators',
     'DecisionEngine'
 ]
