@@ -357,6 +357,65 @@ class UserRanking(BaseModel):
     reward_earned: float
     last_calculated: datetime
 
+# ============ POOL TRADING MODELS ============
+
+class PoolSettings(BaseModel):
+    """Admin-configurable pool trading settings"""
+    id: str = "pool_settings"
+    # Daily return percentages (Mon=0, Sun=6)
+    monday_percent: float = 2.0
+    tuesday_percent: float = 3.0
+    wednesday_percent: float = 2.5
+    thursday_percent: float = 3.0
+    friday_percent: float = 2.0
+    saturday_percent: float = 1.0
+    sunday_percent: float = 1.0
+    # Pool rules
+    min_deposit: float = 100.0
+    max_deposit: float = 100000.0
+    lock_period_days: int = 7
+    withdrawal_fee_percent: float = 2.0
+    # Pool capacity
+    max_pool_capacity: float = 1000000.0
+    current_pool_total: float = 0.0
+    # Status
+    pool_active: bool = True
+    pool_paused: bool = False
+    # Return calculation
+    compound_returns: bool = True  # If True, returns added to capital
+    return_time_utc: int = 0  # Hour in UTC when returns are calculated (0 = midnight)
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class PoolInvestment(BaseModel):
+    """User's investment in the pool"""
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    user_id: str
+    capital: float  # Initial invested amount
+    current_value: float  # Current value with returns
+    total_returns: float = 0.0  # Total returns earned
+    status: str = "active"  # active, withdrawn, locked
+    joined_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    lock_until: Optional[datetime] = None
+    last_return_date: Optional[str] = None  # Track last return calculation date
+    withdrawn_at: Optional[datetime] = None
+
+class PoolTransaction(BaseModel):
+    """Pool transaction history"""
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    user_id: str
+    investment_id: str
+    type: str  # deposit, return, withdrawal, fee
+    amount: float
+    balance_after: float
+    description: str
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class UserTradeMode(BaseModel):
+    """User's selected trade mode"""
+    user_id: str
+    mode: str = "pool"  # live, pool
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
 # ============ SMC TRADING LOGIC ============
 
 # Initialize core trading modules
