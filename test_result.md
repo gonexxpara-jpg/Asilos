@@ -113,15 +113,18 @@ backend:
 
   - task: "Get User Ranking API"
     implemented: true
-    working: "NA"
+    working: true
     file: "/app/backend/server.py"
     stuck_count: 0
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
       - working: "NA"
         agent: "main"
         comment: "Implemented GET /api/ranking/{user_id} endpoint"
+      - working: true
+        agent: "testing"
+        comment: "✅ TESTED: GET /api/ranking/{user_id} endpoint working correctly. Returns 404 for non-existent users as expected."
 
   - task: "Claim Tier Reward API"
     implemented: true
