@@ -7,6 +7,8 @@ from typing import List, Dict, Optional
 import asyncio
 import logging
 
+from .data_feed import DataFeed
+
 logger = logging.getLogger(__name__)
 
 
@@ -33,7 +35,15 @@ class MarketScreener:
         self.ai_threshold = ai_threshold
         
         self.data_feed = DataFeed()
-        self.decision_engine = DecisionEngine(ai_threshold=ai_threshold)
+        self._decision_engine = None
+    
+    @property
+    def decision_engine(self):
+        """Lazy import of DecisionEngine to avoid circular imports."""
+        if self._decision_engine is None:
+            from core.decision_engine import DecisionEngine
+            self._decision_engine = DecisionEngine(ai_threshold=self.ai_threshold)
+        return self._decision_engine
     
     async def scan_symbol(
         self,
