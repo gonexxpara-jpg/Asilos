@@ -1,5 +1,5 @@
 """Core trading logic modules."""
-from .smc_engine import SMCEngine
+from .smc_engine import SMCEngine, SMCScanner
 from .crt_engine import CRTEngine
 from .tbs_engine import TBSEngine
 from .ai_engine import AIEngine
@@ -10,6 +10,7 @@ from .decision_engine import DecisionEngine
 
 __all__ = [
     'SMCEngine',
+    'SMCScanner',
     'CRTEngine',
     'TBSEngine', 
     'AIEngine',
