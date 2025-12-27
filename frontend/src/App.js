@@ -4624,7 +4624,7 @@ const PoolTradingPage = ({ store }) => {
             <p className="text-slate-400 text-xs mt-1">Fixed daily returns based on schedule</p>
           </button>
           <button onClick={() => handleModeChange("live")} className={`p-4 rounded-xl border-2 transition-all ${tradeMode === "live" ? "border-blue-500 bg-blue-500/10" : "border-slate-600 hover:border-slate-500"}`}>
-            <BarChart2 className={`w-8 h-8 mx-auto mb-2 ${tradeMode === "live" ? "text-blue-400" : "text-slate-400"}`} />
+            <BarChart3 className={`w-8 h-8 mx-auto mb-2 ${tradeMode === "live" ? "text-blue-400" : "text-slate-400"}`} />
             <p className={`font-medium ${tradeMode === "live" ? "text-blue-400" : "text-white"}`}>Live Trading</p>
             <p className="text-slate-400 text-xs mt-1">Real MT5 trading with signals</p>
           </button>
