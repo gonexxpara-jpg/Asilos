@@ -11,6 +11,25 @@ from datetime import datetime, timezone
 logger = logging.getLogger(__name__)
 
 
+# Simple pool strategy function
+def pool_strategy(signal: dict, daily_percent: float) -> dict:
+    """Evaluate signal for pool trading strategy.
+    
+    Args:
+        signal: Trade signal dict
+        daily_percent: Daily return percentage for pool
+        
+    Returns:
+        Strategy decision with status and percent
+    """
+    if not signal:
+        return {"status": "NO_SIGNAL"}
+    return {
+        "status": "APPROVED",
+        "percent": daily_percent
+    }
+
+
 class PoolExecutor:
     """Pool trading execution handler."""
     
