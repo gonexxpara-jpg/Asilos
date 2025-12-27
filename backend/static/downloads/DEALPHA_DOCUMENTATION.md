@@ -1,6 +1,6 @@
 # DEALPHA TRADING PLATFORM - COMPLETE DOCUMENTATION
 
-## 📋 TABLE OF CONTENTS
+## TABLE OF CONTENTS
 1. Project Overview
 2. Features  
 3. Tech Stack
@@ -20,39 +20,70 @@ Dealpha is an AI-powered Smart Money Concepts (SMC) trading platform featuring:
 - Ranking & rewards system
 - Copy trading functionality
 - Crypto wallet management
+- **Pool Trading System** - Fixed daily returns on pooled capital
 
 ---
 
 ## 2. FEATURES
 
-### 🤖 AUTO TRADING BOT
+### AUTO TRADING BOT
 - SMC Analysis: BOS, CHoCH, FVG, Order Blocks
 - CRT (Displacement Candle) Detection
 - TBS (Time-Based Structure) Confirmation
 - AI-powered signal scoring (0-100)
 - Configurable thresholds and risk management
 
-### 🏆 RANKING SYSTEM
-- 5 Tiers: Bronze → Silver → Gold → Platinum → Diamond
+### POOL TRADING SYSTEM (NEW)
+Pool Trading allows users to invest their capital into a managed pool that earns daily percentage returns configured by the admin.
+
+**User Features:**
+- Switch between Live Trade and Pool Trade modes
+- Invest capital into the pool (min/max configurable)
+- View daily return schedules (Mon-Sun)
+- Track investment value and returns
+- Withdraw after lock period ends (configurable)
+- Transaction history tracking
+
+**Admin Features:**
+- Configure daily return percentages for each day
+- Set minimum/maximum deposit limits
+- Configure lock period (days)
+- Set withdrawal fee percentage
+- Enable/disable compound returns
+- Pause/activate the pool
+- Manual return calculation trigger
+
+**Pool Settings:**
+- Daily Returns: Configurable per day (e.g., Mon: 2%, Tue: 1.5%, etc.)
+- Min Deposit: Default $100
+- Max Deposit: Default $100,000
+- Lock Period: Default 7 days
+- Withdrawal Fee: Default 2%
+- Compound Returns: Optional (adds returns to capital)
+
+### RANKING SYSTEM
+- 5 Tiers: Bronze -> Silver -> Gold -> Platinum -> Diamond
 - Based on downline subscription count
 - Configurable rewards per tier
 - Leaderboard display
 
-### 👥 REFERRAL SYSTEM
+### REFERRAL SYSTEM
 - 10-level deep referral tracking
 - Commission rates: 10%, 5%, 3%, 2%, 1%, 1%, 0.5%, 0.5%, 0.25%, 0.25%
 
-### 💰 WALLET & PAYMENTS
+### WALLET & PAYMENTS
 - Crypto deposits (USDT, BTC, ETH)
 - Withdrawal requests with admin approval
 - Balance, profit, and reward tracking
 
-### 🔐 ADMIN PANEL
+### ADMIN PANEL
 - User management (freeze/unfreeze)
 - Withdrawal approvals
 - Platform settings
 - Ranking configuration
+- Pool Trading settings
 - Landing page editor
+- Downloads (source code & docs)
 
 ---
 
@@ -72,6 +103,28 @@ Dealpha is an AI-powered Smart Money Concepts (SMC) trading platform featuring:
 
 **DATABASE:**
 - MongoDB
+
+**Architecture:**
+```
+/app/
+├── backend/
+│   ├── server.py           # Main FastAPI application
+│   ├── core/               # Trading logic modules
+│   │   ├── smc_engine.py   # SMC Scanner
+│   │   ├── decision_engine.py  # Trade decisions
+│   │   └── crt_engine.py   # CRT detection
+│   ├── market/             # Market data modules
+│   ├── execution/          # Trade execution
+│   ├── finance/            # Wallet/withdrawal logic
+│   └── api/                # Auth/gateway modules
+└── frontend/
+    ├── src/
+    │   ├── App.js          # Main application
+    │   ├── pages/          # Page components
+    │   ├── components/     # Reusable components
+    │   └── utils/          # API helpers
+    └── package.json
+```
 
 ---
 
@@ -97,6 +150,20 @@ cd frontend
 yarn install
 echo "REACT_APP_BACKEND_URL=http://localhost:8001" > .env
 yarn start
+```
+
+### Environment Variables
+
+**Backend (.env):**
+```
+MONGO_URL=mongodb://localhost:27017
+DB_NAME=dealpha
+JWT_SECRET=your-secret-key
+```
+
+**Frontend (.env):**
+```
+REACT_APP_BACKEND_URL=http://localhost:8001
 ```
 
 ---
@@ -221,6 +288,21 @@ Current implementation simulates MT5 - perfect for demos.
 - GET /api/bot/status
 - POST /api/bot/start
 - POST /api/bot/stop
+- POST /api/bot/scan-now
+
+### Pool Trading (User)
+- GET /api/pool/settings - Get pool configuration
+- GET /api/pool/stats - Get pool statistics
+- POST /api/pool/invest?amount={amount} - Invest in pool
+- POST /api/pool/withdraw/{investment_id} - Withdraw investment
+- GET /api/pool/investments/{user_id} - Get user investments
+- GET /api/pool/transactions/{user_id} - Get transaction history
+- GET /api/user/trade-mode/{user_id} - Get trade mode
+- PUT /api/user/trade-mode/{user_id}?mode={live|pool} - Set trade mode
+
+### Pool Trading (Admin)
+- PUT /api/admin/pool/settings - Update pool settings
+- POST /api/pool/calculate-returns - Trigger return calculation
 
 ### Rankings
 - GET /api/ranking/{user_id}
@@ -231,6 +313,8 @@ Current implementation simulates MT5 - perfect for demos.
 - GET /api/admin/users
 - GET /api/admin/ranking-settings
 - PUT /api/admin/ranking-settings
+- GET /api/admin/downloads
+- GET /api/admin/download/{filename}
 
 ---
 
@@ -244,3 +328,106 @@ Current implementation simulates MT5 - perfect for demos.
 - Server: MetaQuotes-Demo
 - Login: 5043997125
 - Password: 3vAxFc@p
+
+---
+
+## 9. DATABASE COLLECTIONS
+
+### users
+```json
+{
+  "id": "uuid",
+  "username": "string",
+  "email": "string",
+  "password_hash": "string",
+  "balance": 0.0,
+  "profit": 0.0,
+  "reward": 0.0,
+  "is_admin": false,
+  "trade_mode": "live|pool",
+  "referred_by": "user_id|null"
+}
+```
+
+### pool_settings
+```json
+{
+  "id": "pool_settings",
+  "pool_active": true,
+  "pool_paused": false,
+  "monday_percent": 2.0,
+  "tuesday_percent": 1.5,
+  "wednesday_percent": 2.0,
+  "thursday_percent": 1.5,
+  "friday_percent": 2.5,
+  "saturday_percent": 1.0,
+  "sunday_percent": 1.0,
+  "min_deposit": 100,
+  "max_deposit": 100000,
+  "lock_period_days": 7,
+  "withdrawal_fee_percent": 2.0,
+  "compound_returns": false
+}
+```
+
+### pool_investments
+```json
+{
+  "id": "uuid",
+  "user_id": "uuid",
+  "capital": 1000.0,
+  "current_value": 1050.0,
+  "total_returns": 50.0,
+  "status": "active|withdrawn",
+  "joined_at": "datetime",
+  "lock_until": "datetime"
+}
+```
+
+### pool_transactions
+```json
+{
+  "id": "uuid",
+  "user_id": "uuid",
+  "investment_id": "uuid",
+  "type": "deposit|return|withdrawal|fee",
+  "amount": 100.0,
+  "description": "string",
+  "created_at": "datetime"
+}
+```
+
+---
+
+## 10. TROUBLESHOOTING
+
+### Common Issues
+
+**1. Backend won't start**
+- Check MongoDB is running: `sudo systemctl status mongod`
+- Verify MONGO_URL in .env file
+- Check port 8001 is not in use
+
+**2. Frontend API errors**
+- Verify REACT_APP_BACKEND_URL is correct
+- Check CORS settings in backend
+- Ensure backend is running
+
+**3. Pool Trading not working**
+- Check pool_active is true in settings
+- Verify user has sufficient balance
+- Check lock period hasn't passed for withdrawals
+
+**4. Login issues**
+- Clear browser localStorage
+- Check JWT_SECRET is set
+- Verify user exists in database
+
+---
+
+## SUPPORT
+
+For issues or feature requests, please contact the development team.
+
+Last Updated: December 2024
+Version: 2.0 (with Pool Trading)
