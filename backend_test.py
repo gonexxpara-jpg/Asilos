@@ -1053,6 +1053,8 @@ class APITester:
         dashboard_tests = [r for r in self.test_results if any(keyword in r["test"].lower() for keyword in ["dashboard", "trades", "stats"])]
         core_tests = [r for r in self.test_results if "core module" in r["test"].lower()]
         auth_tests = [r for r in self.test_results if "login" in r["test"].lower()]
+        pool_tests = [r for r in self.test_results if any(keyword in r["test"].lower() for keyword in ["pool", "trade mode"])]
+        ranking_tests = [r for r in self.test_results if any(keyword in r["test"].lower() for keyword in ["ranking", "leaderboard", "tier"])]
         
         print("\n🔐 AUTHENTICATION:")
         for result in auth_tests:
