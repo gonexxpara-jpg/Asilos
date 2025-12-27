@@ -17,6 +17,51 @@ import json
 
 logger = logging.getLogger(__name__)
 
+# Try to import kafka
+try:
+    from kafka import KafkaProducer
+    KAFKA_AVAILABLE = True
+except ImportError:
+    KAFKA_AVAILABLE = False
+    KafkaProducer = None
+
+# Global producer (lazy init)
+_kafka_producer = None
+
+
+def get_producer():
+    """Get Kafka producer (lazy initialization)."""
+    global _kafka_producer
+    if _kafka_producer is None and KAFKA_AVAILABLE:
+        try:
+            _kafka_producer = KafkaProducer(
+                value_serializer=lambda v: json.dumps(v).encode('utf-8')
+            )
+        except Exception:
+            pass
+    return _kafka_producer
+
+
+# Simple publish function
+def publish(topic: str, data: dict) -> bool:
+    """Publish message to Kafka topic.
+    
+    Args:
+        topic: Kafka topic name
+        data: Data to publish (dict)
+        
+    Returns:
+        True if published successfully, False otherwise
+    """
+    producer = get_producer()
+    if producer:
+        try:
+            producer.send(topic, data)
+            return True
+        except Exception:
+            pass
+    return False
+
 
 class KafkaBus:
     """Kafka message bus client wrapper."""
