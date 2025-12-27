@@ -215,6 +215,7 @@ const Sidebar = ({ activeTab, setActiveTab, sidebarOpen, setSidebarOpen, botActi
     { id: "admin-payments", label: "Payments", icon: CreditCard },
     { id: "admin-landing", label: "Edit Landing Page", icon: Edit3 },
     { id: "admin-rankings", label: "Ranking Settings", icon: Trophy },
+    { id: "admin-downloads", label: "Downloads", icon: Rocket },
     { id: "admin-settings", label: "Platform Settings", icon: Settings },
   ];
 
