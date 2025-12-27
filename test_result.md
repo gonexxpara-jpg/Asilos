@@ -83,15 +83,18 @@ user_problem_statement: >
 backend:
   - task: "Get Ranking Settings API"
     implemented: true
-    working: "NA"
+    working: true
     file: "/app/backend/server.py"
     stuck_count: 0
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
       - working: "NA"
         agent: "main"
         comment: "Implemented GET /api/admin/ranking-settings endpoint"
+      - working: true
+        agent: "testing"
+        comment: "✅ TESTED: GET /api/admin/ranking-settings returns all tier settings (bronze_min, silver_min, gold_min, platinum_min, diamond_min). Admin authentication working with query params."
 
   - task: "Update Ranking Settings API"
     implemented: true
