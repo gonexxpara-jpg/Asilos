@@ -462,12 +462,12 @@ class APITester:
             self.log_test("Admin Downloads List", False, f"Exception: {str(e)}")
             return False
     
-    def test_admin_download_file(self) -> bool:
+    def test_admin_download_zip_file(self) -> bool:
         """Test GET /api/admin/download/dealpha-source-code.zip endpoint"""
-        print("\n=== Testing Admin File Download ===")
+        print("\n=== Testing Admin ZIP File Download ===")
         
         if not self.admin_token:
-            self.log_test("Admin File Download", False, "No admin token available")
+            self.log_test("Admin ZIP File Download", False, "No admin token available")
             return False
             
         try:
@@ -479,17 +479,125 @@ class APITester:
                 content_length = len(response.content)
                 
                 if 'application' in content_type or content_length > 0:
-                    self.log_test("Admin File Download", True, f"File downloaded, size: {content_length} bytes, type: {content_type}")
+                    self.log_test("Admin ZIP File Download", True, f"ZIP file downloaded, size: {content_length} bytes, type: {content_type}")
                     return True
                 else:
-                    self.log_test("Admin File Download", False, f"Unexpected content type: {content_type}")
+                    self.log_test("Admin ZIP File Download", False, f"Unexpected content type: {content_type}")
                     return False
             else:
-                self.log_test("Admin File Download", False, f"HTTP {response.status_code}: {response.text}")
+                self.log_test("Admin ZIP File Download", False, f"HTTP {response.status_code}: {response.text}")
                 return False
                 
         except Exception as e:
-            self.log_test("Admin File Download", False, f"Exception: {str(e)}")
+            self.log_test("Admin ZIP File Download", False, f"Exception: {str(e)}")
+            return False
+    
+    def test_admin_download_documentation(self) -> bool:
+        """Test GET /api/admin/download/DEALPHA_DOCUMENTATION.md endpoint"""
+        print("\n=== Testing Admin Documentation Download ===")
+        
+        if not self.admin_token:
+            self.log_test("Admin Documentation Download", False, "No admin token available")
+            return False
+            
+        try:
+            url = f"{BASE_URL}/admin/download/DEALPHA_DOCUMENTATION.md"
+            response = self.session.get(url)
+            
+            if response.status_code == 200:
+                content_type = response.headers.get('content-type', '')
+                content_length = len(response.content)
+                content_text = response.text if response.text else ""
+                
+                # Check if it's a text file and has content
+                if ('text' in content_type or 'markdown' in content_type or content_length > 0):
+                    self.log_test("Admin Documentation Download", True, f"Documentation downloaded, size: {content_length} bytes, type: {content_type}")
+                    return True
+                else:
+                    self.log_test("Admin Documentation Download", False, f"Unexpected content type: {content_type}")
+                    return False
+            else:
+                self.log_test("Admin Documentation Download", False, f"HTTP {response.status_code}: {response.text}")
+                return False
+                
+        except Exception as e:
+            self.log_test("Admin Documentation Download", False, f"Exception: {str(e)}")
+            return False
+    
+    def test_admin_documentation_pool_trading_content(self) -> bool:
+        """Test that DEALPHA_DOCUMENTATION.md contains Pool Trading information"""
+        print("\n=== Testing Documentation Pool Trading Content ===")
+        
+        if not self.admin_token:
+            self.log_test("Documentation Pool Trading Content", False, "No admin token available")
+            return False
+            
+        try:
+            url = f"{BASE_URL}/admin/download/DEALPHA_DOCUMENTATION.md"
+            response = self.session.get(url)
+            
+            if response.status_code == 200:
+                content_text = response.text if response.text else ""
+                
+                # Check for Pool Trading content
+                pool_trading_keywords = [
+                    "pool trading", "Pool Trading", "POOL TRADING",
+                    "pool investment", "Pool Investment", 
+                    "daily returns", "Daily Returns",
+                    "pool settings", "Pool Settings"
+                ]
+                
+                found_keywords = []
+                for keyword in pool_trading_keywords:
+                    if keyword.lower() in content_text.lower():
+                        found_keywords.append(keyword)
+                
+                if found_keywords:
+                    self.log_test("Documentation Pool Trading Content", True, f"Pool Trading content found: {found_keywords}")
+                    return True
+                else:
+                    self.log_test("Documentation Pool Trading Content", False, f"No Pool Trading content found in documentation. Content length: {len(content_text)}")
+                    return False
+            else:
+                self.log_test("Documentation Pool Trading Content", False, f"HTTP {response.status_code}: {response.text}")
+                return False
+                
+        except Exception as e:
+            self.log_test("Documentation Pool Trading Content", False, f"Exception: {str(e)}")
+            return False
+    
+    def test_admin_downloads_authentication_required(self) -> bool:
+        """Test that admin authentication is required for download endpoints"""
+        print("\n=== Testing Admin Downloads Authentication ===")
+        
+        try:
+            # Create a session without admin token
+            test_session = requests.Session()
+            
+            # Test downloads list without auth
+            url = f"{BASE_URL}/admin/downloads"
+            response = test_session.get(url)
+            
+            if response.status_code in [401, 403]:
+                self.log_test("Admin Downloads Authentication", True, f"Authentication required for downloads list (HTTP {response.status_code})")
+                return True
+            elif response.status_code == 200:
+                self.log_test("Admin Downloads Authentication", False, "Downloads list accessible without authentication")
+                return False
+            else:
+                # Test file download without auth
+                url = f"{BASE_URL}/admin/download/dealpha-source-code.zip"
+                response = test_session.get(url)
+                
+                if response.status_code in [401, 403]:
+                    self.log_test("Admin Downloads Authentication", True, f"Authentication required for file download (HTTP {response.status_code})")
+                    return True
+                else:
+                    self.log_test("Admin Downloads Authentication", False, f"File download accessible without authentication (HTTP {response.status_code})")
+                    return False
+                
+        except Exception as e:
+            self.log_test("Admin Downloads Authentication", False, f"Exception: {str(e)}")
             return False
     
     def test_ranking_settings_get(self) -> bool:
