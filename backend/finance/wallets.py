@@ -14,6 +14,46 @@ from datetime import datetime, timezone
 logger = logging.getLogger(__name__)
 
 
+# Simple Wallet class
+class Wallet:
+    """Simple wallet for balance and PnL tracking."""
+    
+    def __init__(self, balance: float = 0):
+        """Initialize wallet with starting balance.
+        
+        Args:
+            balance: Initial balance (default 0)
+        """
+        self.balance = balance
+        self.pnl = 0
+    
+    def credit(self, amount: float):
+        """Credit amount to wallet.
+        
+        Args:
+            amount: Amount to add
+        """
+        self.balance += amount
+        self.pnl += amount
+    
+    def debit(self, amount: float) -> bool:
+        """Debit amount from wallet.
+        
+        Args:
+            amount: Amount to subtract
+            
+        Returns:
+            True if successful, False if insufficient balance
+        """
+        if amount > self.balance:
+            return False
+        self.balance -= amount
+        return True
+    
+    def __repr__(self):
+        return f"Wallet(balance={self.balance}, pnl={self.pnl})"
+
+
 class WalletManager:
     """User wallet management system."""
     
