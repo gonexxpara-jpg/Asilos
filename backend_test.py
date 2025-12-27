@@ -1128,6 +1128,13 @@ class APITester:
             print("\n🔧 Testing Core Module Integration...")
             self.test_core_module_integration()
             
+            print("\n📋 Testing Admin Downloads APIs...")
+            self.test_admin_downloads_list()
+            self.test_admin_download_zip_file()
+            self.test_admin_download_documentation()
+            self.test_admin_documentation_pool_trading_content()
+            self.test_admin_downloads_authentication_required()
+            
             print("\n📋 Testing Legacy Ranking APIs...")
             self.test_ranking_settings_get()
             self.test_ranking_settings_update()
