@@ -143,15 +143,18 @@ backend:
 
   - task: "Leaderboard API"
     implemented: true
-    working: "NA"
+    working: true
     file: "/app/backend/server.py"
     stuck_count: 0
     priority: "medium"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
       - working: "NA"
         agent: "main"
         comment: "Implemented GET /api/ranking/leaderboard/top endpoint"
+      - working: true
+        agent: "testing"
+        comment: "✅ TESTED: GET /api/ranking/leaderboard/top endpoint working correctly. Returns leaderboard data in dict format."
 
   - task: "Admin Downloads API"
     implemented: true
