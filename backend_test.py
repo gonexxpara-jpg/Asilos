@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Backend API Testing for Dealpha Trading Platform
-Tests admin authentication, ranking APIs, and download endpoints
+Tests trading bot flow, SMC analysis, authentication, and core module integration
 """
 
 import requests
@@ -15,6 +15,50 @@ BASE_URL = "https://smc-signals-2.preview.emergentagent.com/api"
 # Test credentials
 ADMIN_EMAIL = "admin@dealpha.com"
 ADMIN_PASSWORD = "Dealpha@2024"
+
+# Sample candle data for SMC analysis testing
+SAMPLE_CANDLES = [
+    {
+        "timestamp": "2024-01-15T10:00:00Z",
+        "open": 1.0850,
+        "high": 1.0870,
+        "low": 1.0840,
+        "close": 1.0860,
+        "volume": 1000
+    },
+    {
+        "timestamp": "2024-01-15T11:00:00Z",
+        "open": 1.0860,
+        "high": 1.0880,
+        "low": 1.0850,
+        "close": 1.0875,
+        "volume": 1200
+    },
+    {
+        "timestamp": "2024-01-15T12:00:00Z",
+        "open": 1.0875,
+        "high": 1.0920,
+        "low": 1.0870,
+        "close": 1.0910,
+        "volume": 1500
+    },
+    {
+        "timestamp": "2024-01-15T13:00:00Z",
+        "open": 1.0910,
+        "high": 1.0930,
+        "low": 1.0900,
+        "close": 1.0925,
+        "volume": 1300
+    },
+    {
+        "timestamp": "2024-01-15T14:00:00Z",
+        "open": 1.0925,
+        "high": 1.0950,
+        "low": 1.0920,
+        "close": 1.0945,
+        "volume": 1800
+    }
+]
 
 class APITester:
     def __init__(self):
