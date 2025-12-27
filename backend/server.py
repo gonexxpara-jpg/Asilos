@@ -510,6 +510,9 @@ def generate_trade_signal_advanced(candles: List[dict], spread: float = 2.0) -> 
     # Use SMCScanner for fast validation
     smc_validation = smc_scanner.validate(candles)
     
+    # Fast CRT check using crt_ok
+    crt_fast = crt_ok(candles)
+    
     # Legacy detailed analysis (for backward compatibility)
     structure = detect_structure(candles)
     liquidity = liquidity_sweep(candles)
@@ -517,6 +520,14 @@ def generate_trade_signal_advanced(candles: List[dict], spread: float = 2.0) -> 
     fvg = detect_fvg(candles)
     crt = crt_displacement(candles)
     tbs = time_based_structure(candles)
+    
+    # Use crt_ok as fallback if detailed CRT not found
+    if not crt and crt_fast:
+        last = candles[-1]
+        crt = {
+            "direction": "BULLISH" if last["close"] > last["open"] else "BEARISH",
+            "fast_check": True
+        }
     
     # Determine direction based on liquidity sweep
     if liquidity == "SELL_SIDE":
