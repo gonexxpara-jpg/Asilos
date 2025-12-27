@@ -16,6 +16,71 @@ from datetime import datetime, timedelta
 
 logger = logging.getLogger(__name__)
 
+# Try to import redis
+try:
+    import redis
+    REDIS_AVAILABLE = True
+except ImportError:
+    REDIS_AVAILABLE = False
+    redis = None
+
+# Global Redis connection (lazy init)
+_redis_client = None
+
+
+def get_redis():
+    """Get Redis client (lazy initialization)."""
+    global _redis_client
+    if _redis_client is None and REDIS_AVAILABLE:
+        try:
+            _redis_client = redis.Redis()
+        except Exception:
+            pass
+    return _redis_client
+
+
+# Simple MTF cache function
+def set_mtf(symbol: str, tf: str, candles: list) -> bool:
+    """Cache multi-timeframe candle data.
+    
+    Args:
+        symbol: Trading symbol (e.g., "EURUSD")
+        tf: Timeframe (e.g., "H1", "M15")
+        candles: List of candle data
+        
+    Returns:
+        True if cached successfully, False otherwise
+    """
+    r = get_redis()
+    if r:
+        try:
+            r.setex(f"{symbol}:{tf}", 900, json.dumps(candles))  # 15 min TTL
+            return True
+        except Exception:
+            pass
+    return False
+
+
+def get_mtf(symbol: str, tf: str) -> Optional[list]:
+    """Get cached MTF candle data.
+    
+    Args:
+        symbol: Trading symbol
+        tf: Timeframe
+        
+    Returns:
+        Cached candles or None
+    """
+    r = get_redis()
+    if r:
+        try:
+            data = r.get(f"{symbol}:{tf}")
+            if data:
+                return json.loads(data)
+        except Exception:
+            pass
+    return None
+
 
 class RedisCache:
     """Redis cache client wrapper."""
