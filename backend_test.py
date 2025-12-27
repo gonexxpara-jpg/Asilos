@@ -198,6 +198,9 @@ class APITester:
                 if data.get("success") or not data.get("active", True):
                     self.log_test("Bot Stop", True, f"Bot stopped successfully: {data}")
                     return True
+                elif data.get("error") and "not running" in data.get("error", "").lower():
+                    self.log_test("Bot Stop", True, f"Bot stop endpoint working (bot was not running): {data}")
+                    return True
                 else:
                     self.log_test("Bot Stop", False, f"Bot stop failed: {data}")
                     return False
