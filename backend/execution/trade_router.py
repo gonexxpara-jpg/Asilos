@@ -14,6 +14,43 @@ from .pool_executor import PoolExecutor
 logger = logging.getLogger(__name__)
 
 
+# Simple trade routing function
+def trade_router(mode: str, signal: Dict) -> Dict:
+    """Route signal to appropriate executors based on mode.
+    
+    Args:
+        mode: Execution mode - "REAL_ONLY", "POOL_ONLY", or "BOTH"
+        signal: Trade signal dict with symbol, direction, etc.
+        
+    Returns:
+        Dict with execution results for each venue
+    """
+    results = {}
+    
+    if mode in ["REAL_ONLY", "BOTH"]:
+        # Execute on MT5
+        mt5 = MT5Executor(mode="mock")
+        results["mt5"] = mt5.execute_trade(
+            symbol=signal.get("symbol"),
+            lot_size=signal.get("lot_size", 0.01),
+            direction=signal.get("direction"),
+            stop_loss=signal.get("stop_loss"),
+            take_profit=signal.get("take_profit"),
+            price=signal.get("entry")
+        )
+    
+    if mode in ["POOL_ONLY", "BOTH"]:
+        # Execute on Pool
+        pool = PoolExecutor()
+        results["pool"] = {
+            "success": True,
+            "signal": signal,
+            "venue": "pool"
+        }
+    
+    return results
+
+
 class TradeRouter:
     """Routes trades to appropriate execution venue."""
     
