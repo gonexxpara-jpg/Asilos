@@ -13,6 +13,42 @@ from datetime import datetime, timezone
 logger = logging.getLogger(__name__)
 
 
+# Simple daily return rules
+class DailyPoolRules:
+    """Simple pool rules with daily percentage returns."""
+    
+    RULES = {
+        "Monday": 2,
+        "Tuesday": 5,
+        "Wednesday": 3,
+        "Thursday": 4,
+        "Friday": 2,
+        "Saturday": 1,
+        "Sunday": 0
+    }
+    
+    def percent(self, day: str) -> int:
+        """Get daily return percentage.
+        
+        Args:
+            day: Day name (e.g., "Monday")
+            
+        Returns:
+            Daily return percentage
+            
+        Raises:
+            Exception: If percentage exceeds 5% (admin abuse protection)
+        """
+        p = self.RULES.get(day, 0)
+        if p > 5:
+            raise Exception("ADMIN ABUSE")
+        return p
+    
+    def weekly_total(self) -> int:
+        """Get total weekly return percentage."""
+        return sum(self.RULES.values())
+
+
 class PoolRules:
     """Trading pool rules engine."""
     
