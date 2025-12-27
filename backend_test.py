@@ -1081,6 +1081,16 @@ class APITester:
             status = "✅" if result["success"] else "❌"
             print(f"  {status} {result['test']}")
         
+        print("\n🏊 POOL TRADING APIS:")
+        for result in pool_tests:
+            status = "✅" if result["success"] else "❌"
+            print(f"  {status} {result['test']}")
+        
+        print("\n🏆 RANKING SYSTEM APIS:")
+        for result in ranking_tests:
+            status = "✅" if result["success"] else "❌"
+            print(f"  {status} {result['test']}")
+        
         # Show any failures with details
         failures = [r for r in self.test_results if not r["success"]]
         if failures:
