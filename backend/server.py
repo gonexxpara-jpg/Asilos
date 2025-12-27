@@ -500,11 +500,17 @@ def ai_confirm(structure: str, liquidity: Optional[str], rr: float, crt: Optiona
     
     return min(score, 100)  # Cap at 100
 
-def generate_trade_signal_advanced(candles: List[dict]) -> Optional[Dict]:
+def generate_trade_signal_advanced(candles: List[dict], spread: float = 2.0) -> Optional[Dict]:
     """
     Advanced SMC signal generation with CRT+TBS confirmation
-    Flow: SMC Scanner → CRT → TBS → AI Filter → Signal
+    Flow: SMC Scanner → CRT → TBS → AI Filter → Decision Engine Approval
+    
+    Now uses modular core engines for validation and approval.
     """
+    # Use SMCScanner for fast validation
+    smc_validation = smc_scanner.validate(candles)
+    
+    # Legacy detailed analysis (for backward compatibility)
     structure = detect_structure(candles)
     liquidity = liquidity_sweep(candles)
     ob = detect_order_block(candles)
@@ -557,7 +563,8 @@ def generate_trade_signal_advanced(candles: List[dict]) -> Optional[Dict]:
     
     confirmation_str = "+".join(confirmations) if confirmations else "SMC"
     
-    return {
+    # Build signal for DecisionEngine approval
+    signal = {
         "direction": direction,
         "structure": structure,
         "liquidity": liquidity,
@@ -570,8 +577,17 @@ def generate_trade_signal_advanced(candles: List[dict]) -> Optional[Dict]:
         "take_profit": take_profit,
         "rr": round(rr, 2),
         "ai_score": ai_score,
-        "confirmation": confirmation_str
+        "confirmation": confirmation_str,
+        "spread": spread,
+        "killzone": kill_zone(datetime.now(timezone.utc).hour),
+        "smc": smc_validation,  # Include SMCScanner validation
+        "approved": False
     }
+    
+    # Use DecisionEngine for final approval (strict rules)
+    signal["approved"] = decision_engine.approve(signal)
+    
+    return signal
 
 def trade_decision_engine(candles: List[dict], account: Dict, symbol: str, hour: int) -> Optional[Dict]:
     """
