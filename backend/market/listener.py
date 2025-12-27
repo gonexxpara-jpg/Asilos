@@ -11,6 +11,13 @@ from datetime import datetime, timezone
 from .data_feed import DataFeed
 from .screener import MarketScreener
 
+# Import crt_ok for listen method
+try:
+    from core.crt_engine import crt_ok
+except ImportError:
+    # Fallback if import fails
+    def crt_ok(candles): return False
+
 logger = logging.getLogger(__name__)
 
 
@@ -43,6 +50,23 @@ class MarketListener:
             symbols=symbols,
             data_source=data_source
         )
+    
+    def listen(self, symbol: str, ltf_candles: List[Dict]) -> Optional[Dict]:
+        """Listen for CRT entry on LTF candles.
+        
+        Args:
+            symbol: Symbol to check
+            ltf_candles: Lower timeframe candle data
+            
+        Returns:
+            Entry signal dict if CRT detected, None otherwise
+        """
+        if crt_ok(ltf_candles):
+            return {
+                "symbol": symbol,
+                "entry": ltf_candles[-1]["close"]
+            }
+        return None
     
     def on_signal(self, callback: Callable):
         """Register callback for new signals.

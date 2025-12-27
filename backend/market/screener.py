@@ -37,6 +37,21 @@ class MarketScreener:
         self.data_feed = DataFeed()
         self._decision_engine = None
     
+    def scan(self, htf_candles: Dict[str, List]) -> List[str]:
+        """Simple HTF scan - returns symbols in uptrend.
+        
+        Args:
+            htf_candles: Dict of symbol -> candle list
+            
+        Returns:
+            List of symbols where current close > 50-period close
+        """
+        return [
+            s for s in htf_candles
+            if len(htf_candles[s]) >= 50 and 
+               htf_candles[s][-1]["close"] > htf_candles[s][-50]["close"]
+        ]
+    
     @property
     def decision_engine(self):
         """Lazy import of DecisionEngine to avoid circular imports."""
