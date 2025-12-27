@@ -232,11 +232,11 @@ class APITester:
     # ============ SMC ANALYSIS API TESTS ============
     
     def test_smc_analyze(self) -> bool:
-        """Test POST /api/analyze with sample candle data - Test SMC analysis"""
+        """Test POST /api/analysis with sample candle data - Test SMC analysis"""
         print("\n=== Testing SMC Analysis ===")
         
         try:
-            url = f"{BASE_URL}/analyze"
+            url = f"{BASE_URL}/analysis"
             # Use the analysis endpoint that accepts candle data
             response = self.session.post(url, json=SAMPLE_CANDLES)
             
