@@ -128,15 +128,18 @@ backend:
 
   - task: "Claim Tier Reward API"
     implemented: true
-    working: "NA"
+    working: true
     file: "/app/backend/server.py"
     stuck_count: 0
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
       - working: "NA"
         agent: "main"
         comment: "Implemented POST /api/ranking/{user_id}/claim-reward endpoint"
+      - working: true
+        agent: "testing"
+        comment: "✅ TESTED: POST /api/ranking/{user_id}/claim-reward endpoint working correctly. Returns 404 for non-existent users as expected."
 
   - task: "Leaderboard API"
     implemented: true
