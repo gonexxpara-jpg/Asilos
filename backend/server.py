@@ -19,7 +19,7 @@ from passlib.context import CryptContext
 from jose import JWTError, jwt
 
 # Import core trading modules
-from core import SMCScanner, DecisionEngine
+from core import SMCScanner, DecisionEngine, crt_ok
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
