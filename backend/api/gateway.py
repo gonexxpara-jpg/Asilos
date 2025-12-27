@@ -196,7 +196,7 @@ def handle_exceptions(func: Callable):
             return {"success": False, "error": str(e), "code": "VALIDATION_ERROR"}
         except PermissionError as e:
             return {"success": False, "error": str(e), "code": "PERMISSION_DENIED"}
-        except Exception as e:
+        except Exception:
             logger.exception(f"Unhandled error in {func.__name__}")
             return {"success": False, "error": "Internal server error", "code": "INTERNAL_ERROR"}
     return wrapper

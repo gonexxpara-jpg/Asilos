@@ -233,9 +233,9 @@ class AuditLogger:
         # Filter in-memory logs
         filtered = self._logs
         if user_id:
-            filtered = [l for l in filtered if l["user_id"] == user_id]
+            filtered = [log for log in filtered if log["user_id"] == user_id]
         if event_type:
-            filtered = [l for l in filtered if l["event_type"].startswith(event_type)]
+            filtered = [log for log in filtered if log["event_type"].startswith(event_type)]
         
         return filtered[-limit:][::-1]
     
