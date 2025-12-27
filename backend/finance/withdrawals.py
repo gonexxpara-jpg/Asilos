@@ -14,6 +14,23 @@ from datetime import datetime, timezone
 logger = logging.getLogger(__name__)
 
 
+# Simple withdrawal check function
+def can_withdraw(amount: float, profit: float, locked: bool) -> bool:
+    """Check if withdrawal is allowed.
+    
+    Args:
+        amount: Amount to withdraw
+        profit: Available profit balance
+        locked: Whether funds are locked
+        
+    Returns:
+        True if withdrawal is allowed, False otherwise
+    """
+    if locked:
+        return False
+    return amount <= profit
+
+
 class WithdrawalManager:
     """Withdrawal request management system."""
     
