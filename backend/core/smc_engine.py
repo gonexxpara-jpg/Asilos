@@ -130,3 +130,54 @@ class SMCEngine:
             "order_block": self.detect_order_block(candles),
             "fvg": self.detect_fvg(candles)
         }
+
+
+class SMCScanner:
+    """Fast SMC validation scanner for quick signal checks."""
+    
+    def validate(self, candles: List[dict]) -> Dict:
+        """Validate candles for all SMC patterns.
+        
+        Args:
+            candles: List of OHLCV candle data
+            
+        Returns:
+            Dict with all SMC validation results
+        """
+        if len(candles) < 20:
+            return {
+                "bos": False,
+                "choch": False,
+                "liquidity": 0,
+                "ob": False,
+                "fvg": False
+            }
+        
+        return {
+            "bos": self._bos(candles),
+            "choch": self._choch(candles),
+            "liquidity": self._liquidity(candles),
+            "ob": self._order_block(candles),
+            "fvg": self._fvg(candles)
+        }
+
+    def _bos(self, candles: List[dict]) -> bool:
+        """Break of Structure - current high breaks previous high."""
+        return candles[-1]["high"] > candles[-2]["high"]
+
+    def _choch(self, candles: List[dict]) -> bool:
+        """Change of Character - current low breaks 3-candle prior low."""
+        return candles[-1]["low"] < candles[-3]["low"]
+
+    def _liquidity(self, candles: List[dict]) -> float:
+        """Get liquidity level - highest high in last 20 candles."""
+        return max(c["high"] for c in candles[-20:])
+
+    def _order_block(self, candles: List[dict]) -> bool:
+        """Order Block - previous candle has body (not doji)."""
+        return abs(candles[-2]["close"] - candles[-2]["open"]) > 0
+
+    def _fvg(self, candles: List[dict]) -> bool:
+        """Fair Value Gap - gap between candle 1 high and candle 3 low."""
+        return candles[-3]["high"] < candles[-1]["low"]
+
