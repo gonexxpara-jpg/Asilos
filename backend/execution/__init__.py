@@ -1,7 +1,7 @@
 """Trade execution modules."""
-from .trade_router import TradeRouter
+from .trade_router import TradeRouter, trade_router
 from .mt5_executor import MT5Executor
 from .pool_executor import PoolExecutor
 from .profit_guard import ProfitGuard
 
-__all__ = ['TradeRouter', 'MT5Executor', 'PoolExecutor', 'ProfitGuard']
+__all__ = ['TradeRouter', 'trade_router', 'MT5Executor', 'PoolExecutor', 'ProfitGuard']
