@@ -26,10 +26,6 @@ export const RankingsPage = ({ store }) => {
   const [leaderboard, setLeaderboard] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    loadRankingData();
-  }, [store.user]);
-
   const loadRankingData = async () => {
     setLoading(true);
     try {
@@ -44,6 +40,11 @@ export const RankingsPage = ({ store }) => {
     }
     setLoading(false);
   };
+
+  useEffect(() => {
+    loadRankingData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store.user?.id]);
 
   const TierIcon = ranking ? tierIcons[ranking.tier] || Trophy : Trophy;
 
