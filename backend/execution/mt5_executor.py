@@ -10,6 +10,47 @@ import uuid
 
 logger = logging.getLogger(__name__)
 
+# Try to import MetaTrader5 (only works on Windows)
+try:
+    import MetaTrader5 as mt5
+    MT5_AVAILABLE = True
+except ImportError:
+    MT5_AVAILABLE = False
+    mt5 = None
+
+
+# Simple MT5 execution function
+def execute_mt5(signal: dict):
+    """Execute trade directly on MT5.
+    
+    Args:
+        signal: Trade signal dict with symbol, lot, direction
+        
+    Returns:
+        MT5 order result or error string
+    """
+    if not MT5_AVAILABLE:
+        return "MT5_NOT_AVAILABLE"
+    
+    if not mt5.initialize():
+        return "MT5_NOT_READY"
+    
+    order_type = mt5.ORDER_TYPE_BUY if signal.get("direction") == "BUY" else mt5.ORDER_TYPE_SELL
+    
+    request = {
+        "symbol": signal["symbol"],
+        "type": order_type,
+        "volume": signal.get("lot", 0.01),
+        "price": signal.get("entry", 0),
+        "sl": signal.get("stop_loss", 0),
+        "tp": signal.get("take_profit", 0),
+        "magic": 234000,
+        "comment": "Dealpha Bot",
+        "type_filling": mt5.ORDER_FILLING_IOC,
+    }
+    
+    return mt5.order_send(request)
+
 
 class MT5Executor:
     """MT5 trade execution handler."""
