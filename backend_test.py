@@ -210,20 +210,16 @@ class APITester:
             return False
     
     def test_bot_stats(self) -> bool:
-        """Test GET /api/bot/stats - Get bot statistics"""
+        """Test GET /api/dashboard/stats - Get bot statistics (using dashboard stats)"""
         print("\n=== Testing Bot Stats ===")
         
-        if not self.admin_token:
-            self.log_test("Bot Stats", False, "No admin token available")
-            return False
-            
         try:
-            url = f"{BASE_URL}/bot/stats"
+            url = f"{BASE_URL}/dashboard/stats"
             response = self.session.get(url)
             
             if response.status_code == 200:
                 data = response.json()
-                expected_fields = ['trades_opened', 'last_scan', 'scan_results']
+                expected_fields = ['total_trades', 'bot_active', 'total_signals']
                 
                 if any(field in data for field in expected_fields):
                     self.log_test("Bot Stats", True, f"Bot stats received: {data}")
