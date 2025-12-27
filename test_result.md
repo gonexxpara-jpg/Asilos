@@ -98,15 +98,18 @@ backend:
 
   - task: "Update Ranking Settings API"
     implemented: true
-    working: "NA"
+    working: true
     file: "/app/backend/server.py"
     stuck_count: 0
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
       - working: "NA"
         agent: "main"
         comment: "Implemented PUT /api/admin/ranking-settings endpoint"
+      - working: true
+        agent: "testing"
+        comment: "✅ TESTED: PUT /api/admin/ranking-settings successfully updates tier settings. Tested with bronze_reward update from 10.0 to 15.0."
 
   - task: "Get User Ranking API"
     implemented: true
