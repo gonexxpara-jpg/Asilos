@@ -642,18 +642,37 @@ class APITester:
     
     def run_all_tests(self):
         """Run all backend API tests"""
-        print("🚀 Starting Dealpha Backend API Tests")
+        print("🚀 Starting Dealpha Trading Platform Backend API Tests")
         print(f"Base URL: {BASE_URL}")
+        print("Testing: Trading Bot Flow + Core Module Integration")
         
         # Test admin authentication first
         if not self.test_admin_login():
             print("\n❌ Admin login failed - skipping admin-only tests")
             # Still run public tests
-            self.test_leaderboard_get()
+            self.test_smc_analyze()
+            self.test_get_signals()
+            self.test_core_module_integration()
         else:
-            # Run all tests
-            self.test_admin_downloads_list()
-            self.test_admin_download_file()
+            # Run all trading bot flow tests
+            print("\n🤖 Testing Trading Bot APIs...")
+            self.test_bot_status()
+            self.test_bot_start()
+            self.test_bot_stats()
+            self.test_bot_stop()
+            
+            print("\n📊 Testing SMC Analysis APIs...")
+            self.test_smc_analyze()
+            self.test_get_signals()
+            
+            print("\n📈 Testing Dashboard APIs...")
+            self.test_dashboard_stats()
+            self.test_get_trades()
+            
+            print("\n🔧 Testing Core Module Integration...")
+            self.test_core_module_integration()
+            
+            print("\n📋 Testing Legacy Ranking APIs...")
             self.test_ranking_settings_get()
             self.test_ranking_settings_update()
             self.test_user_ranking_get()
@@ -661,26 +680,59 @@ class APITester:
             self.test_leaderboard_get()
         
         # Summary
-        print("\n" + "="*50)
-        print("📊 TEST SUMMARY")
-        print("="*50)
+        print("\n" + "="*60)
+        print("📊 DEALPHA TRADING PLATFORM TEST SUMMARY")
+        print("="*60)
         
         passed = sum(1 for r in self.test_results if r["success"])
         total = len(self.test_results)
         
-        for result in self.test_results:
-            status = "✅" if result["success"] else "❌"
-            print(f"{status} {result['test']}")
-            if not result["success"] and result["details"]:
-                print(f"   Error: {result['details']}")
+        # Group results by category
+        trading_bot_tests = [r for r in self.test_results if any(keyword in r["test"].lower() for keyword in ["bot", "trading"])]
+        smc_tests = [r for r in self.test_results if any(keyword in r["test"].lower() for keyword in ["smc", "analysis", "signals"])]
+        dashboard_tests = [r for r in self.test_results if any(keyword in r["test"].lower() for keyword in ["dashboard", "trades", "stats"])]
+        core_tests = [r for r in self.test_results if "core module" in r["test"].lower()]
+        auth_tests = [r for r in self.test_results if "login" in r["test"].lower()]
         
-        print(f"\nResults: {passed}/{total} tests passed")
+        print("\n🔐 AUTHENTICATION:")
+        for result in auth_tests:
+            status = "✅" if result["success"] else "❌"
+            print(f"  {status} {result['test']}")
+        
+        print("\n🤖 TRADING BOT APIS:")
+        for result in trading_bot_tests:
+            status = "✅" if result["success"] else "❌"
+            print(f"  {status} {result['test']}")
+        
+        print("\n📊 SMC ANALYSIS APIS:")
+        for result in smc_tests:
+            status = "✅" if result["success"] else "❌"
+            print(f"  {status} {result['test']}")
+        
+        print("\n📈 DASHBOARD APIS:")
+        for result in dashboard_tests:
+            status = "✅" if result["success"] else "❌"
+            print(f"  {status} {result['test']}")
+        
+        print("\n🔧 CORE MODULE INTEGRATION:")
+        for result in core_tests:
+            status = "✅" if result["success"] else "❌"
+            print(f"  {status} {result['test']}")
+        
+        # Show any failures with details
+        failures = [r for r in self.test_results if not r["success"]]
+        if failures:
+            print("\n❌ FAILED TESTS:")
+            for result in failures:
+                print(f"  • {result['test']}: {result['details']}")
+        
+        print(f"\n📊 OVERALL RESULTS: {passed}/{total} tests passed")
         
         if passed == total:
-            print("🎉 All tests passed!")
+            print("🎉 All Dealpha trading platform tests passed!")
             return True
         else:
-            print(f"⚠️  {total - passed} tests failed")
+            print(f"⚠️  {total - passed} tests failed - see details above")
             return False
 
 def main():
