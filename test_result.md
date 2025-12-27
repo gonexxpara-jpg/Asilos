@@ -498,7 +498,19 @@ metadata:
 
 test_plan:
   current_focus:
-    - "Pool Trading Feature Testing Complete"
+    - "Admin Downloads with Pool Trading Documentation"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
+
+  - task: "Admin Downloads Updated"
+    implemented: true
+    working: true
+    file: "/app/backend/static/downloads/"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Updated DEALPHA_DOCUMENTATION.md with Pool Trading docs. Regenerated dealpha-source-code.zip with refactored code including Pool Trading feature."
