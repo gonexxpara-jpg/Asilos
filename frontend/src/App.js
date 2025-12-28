@@ -3012,6 +3012,8 @@ function App() {
         return <AdminPoolSettingsPage store={store} />;
       case "admin-downloads":
         return <AdminDownloadsPage store={store} />;
+      case "admin-site":
+        return <AdminSiteSettingsPage store={store} />;
       case "admin-settings":
         return <AdminSettingsPage store={store} />;
       default:
