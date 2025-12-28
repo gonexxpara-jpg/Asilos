@@ -1480,6 +1480,8 @@ const TradesPage = ({ store }) => {
   const [signals, setSignals] = useState([]);
   const [loading, setLoading] = useState(false);
   const [viewMode, setViewMode] = useState('table'); // 'table' or 'cards'
+  const [livePrices, setLivePrices] = useState({}); // Simulated live prices
+  const [tick, setTick] = useState(0); // Force re-render for animations
 
   const loadTrades = useCallback(async () => {
     setLoading(true);
@@ -1490,6 +1492,14 @@ const TradesPage = ({ store }) => {
       ]);
       setTrades(tradesRes.data.trades);
       setSignals(signalsRes.data.signals || []);
+      
+      // Initialize live prices for open trades
+      const openTrades = tradesRes.data.trades.filter(t => t.status === 'open');
+      const initialPrices = {};
+      openTrades.forEach(trade => {
+        initialPrices[trade.id] = trade.entry_price;
+      });
+      setLivePrices(initialPrices);
     } catch (error) {
       console.error("Error loading trades:", error);
     }
@@ -1500,14 +1510,47 @@ const TradesPage = ({ store }) => {
     loadTrades();
   }, [loadTrades]);
 
+  // Simulate live price movement every 1 second
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setLivePrices(prev => {
+        const updated = { ...prev };
+        Object.keys(updated).forEach(tradeId => {
+          // Random price movement: -0.05% to +0.05%
+          const movement = (Math.random() - 0.5) * 0.001;
+          updated[tradeId] = updated[tradeId] * (1 + movement);
+        });
+        return updated;
+      });
+      setTick(t => t + 1);
+    }, 1000);
+    
+    return () => clearInterval(interval);
+  }, []);
+
   const closeTrade = async (trade) => {
     try {
-      const closePrice = trade.entry_price * (1 + (Math.random() - 0.5) * 0.01);
+      const closePrice = livePrices[trade.id] || trade.entry_price;
       await api.closeTrade(trade.id, closePrice);
       loadTrades();
     } catch (error) {
       console.error("Error closing trade:", error);
     }
+  };
+
+  // Calculate P&L for a trade
+  const calculatePnL = (trade) => {
+    const currentPrice = livePrices[trade.id] || trade.entry_price;
+    const priceDiff = trade.direction === 'BUY' 
+      ? currentPrice - trade.entry_price 
+      : trade.entry_price - currentPrice;
+    
+    // P&L = price difference * lot size * 100000 (standard lot)
+    const pnl = priceDiff * (trade.lot_size || 0.01) * 100000;
+    const pips = priceDiff * 10000;
+    const percentChange = (priceDiff / trade.entry_price) * 100;
+    
+    return { pnl, pips, currentPrice, percentChange };
   };
 
   const openTrades = trades.filter((t) => t.status === "open");
