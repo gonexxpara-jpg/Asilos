@@ -1095,6 +1095,305 @@ class APITester:
         except Exception as e:
             self.log_test("Pool Calculate Returns", False, f"Exception: {str(e)}")
             return False
+
+    # ============ CRYPTO AUTO-TRADING API TESTS ============
+    
+    def test_crypto_signals(self) -> bool:
+        """Test GET /api/crypto/signals - Get SMC signals with full analysis"""
+        print("\n=== Testing Crypto SMC Signals ===")
+        
+        try:
+            url = f"{BASE_URL}/crypto/signals"
+            params = {"exchange": "binance"}
+            response = self.session.get(url, params=params)
+            
+            if response.status_code == 200:
+                data = response.json()
+                if isinstance(data, dict) and 'signals' in data:
+                    signals = data.get('signals', [])
+                    
+                    # Check for SMC analysis fields
+                    smc_fields = ['symbol', 'direction', 'ai_score', 'structure', 'liquidity', 
+                                 'order_block', 'fvg', 'crt', 'tbs', 'confirmation', 'entry', 
+                                 'stop_loss', 'take_profit', 'risk_reward']
+                    
+                    if signals and len(signals) > 0:
+                        signal = signals[0]
+                        found_fields = [field for field in smc_fields if field in signal]
+                        self.log_test("Crypto SMC Signals", True, 
+                                    f"Found {len(signals)} signals with SMC fields: {found_fields}")
+                        return True
+                    else:
+                        self.log_test("Crypto SMC Signals", True, "No signals found (expected if no valid signals)")
+                        return True
+                else:
+                    self.log_test("Crypto SMC Signals", True, f"Signals response: {data}")
+                    return True
+            else:
+                self.log_test("Crypto SMC Signals", False, f"HTTP {response.status_code}: {response.text}")
+                return False
+                
+        except Exception as e:
+            self.log_test("Crypto SMC Signals", False, f"Exception: {str(e)}")
+            return False
+    
+    def test_crypto_auto_trader_status(self) -> bool:
+        """Test GET /api/crypto/auto-trader/status - Get auto-trader status"""
+        print("\n=== Testing Crypto Auto-Trader Status ===")
+        
+        if not self.admin_token:
+            self.log_test("Crypto Auto-Trader Status", False, "No admin token available")
+            return False
+            
+        try:
+            url = f"{BASE_URL}/crypto/auto-trader/status"
+            response = self.session.get(url)
+            
+            if response.status_code == 200:
+                data = response.json()
+                expected_fields = ['active', 'ai_threshold', 'risk_settings']
+                
+                if any(field in data for field in expected_fields):
+                    active = data.get('active', False)
+                    ai_threshold = data.get('ai_threshold', 0)
+                    self.log_test("Crypto Auto-Trader Status", True, 
+                                f"Status received: active={active}, ai_threshold={ai_threshold}")
+                    return True
+                else:
+                    self.log_test("Crypto Auto-Trader Status", True, f"Status response: {data}")
+                    return True
+            else:
+                self.log_test("Crypto Auto-Trader Status", False, f"HTTP {response.status_code}: {response.text}")
+                return False
+                
+        except Exception as e:
+            self.log_test("Crypto Auto-Trader Status", False, f"Exception: {str(e)}")
+            return False
+    
+    def test_crypto_auto_trader_start(self) -> bool:
+        """Test POST /api/crypto/auto-trader/start - Start auto-trader"""
+        print("\n=== Testing Crypto Auto-Trader Start ===")
+        
+        if not self.admin_token:
+            self.log_test("Crypto Auto-Trader Start", False, "No admin token available")
+            return False
+            
+        try:
+            url = f"{BASE_URL}/crypto/auto-trader/start"
+            params = {
+                "exchange": "binance",
+                "trade_type": "spot",
+                "leverage": 10,
+                "ai_threshold": 70,
+                "risk_per_trade": 1.0,
+                "max_positions": 5
+            }
+            response = self.session.post(url, params=params)
+            
+            if response.status_code == 200:
+                data = response.json()
+                if data.get("success"):
+                    self.log_test("Crypto Auto-Trader Start", True, f"Auto-trader started: {data}")
+                    return True
+                else:
+                    self.log_test("Crypto Auto-Trader Start", False, f"Start failed: {data}")
+                    return False
+            else:
+                self.log_test("Crypto Auto-Trader Start", False, f"HTTP {response.status_code}: {response.text}")
+                return False
+                
+        except Exception as e:
+            self.log_test("Crypto Auto-Trader Start", False, f"Exception: {str(e)}")
+            return False
+    
+    def test_crypto_auto_trader_scan(self) -> bool:
+        """Test POST /api/crypto/auto-trader/scan - Scan all markets"""
+        print("\n=== Testing Crypto Auto-Trader Scan ===")
+        
+        if not self.admin_token:
+            self.log_test("Crypto Auto-Trader Scan", False, "No admin token available")
+            return False
+            
+        try:
+            url = f"{BASE_URL}/crypto/auto-trader/scan"
+            response = self.session.post(url)
+            
+            if response.status_code == 200:
+                data = response.json()
+                if isinstance(data, dict) and 'signals' in data:
+                    signals = data.get('signals', [])
+                    
+                    # Check for SMC analysis in signals
+                    if signals and len(signals) > 0:
+                        signal = signals[0]
+                        smc_indicators = ['structure', 'liquidity', 'crt', 'tbs', 'fvg', 'order_block']
+                        found_smc = [field for field in smc_indicators if field in signal]
+                        
+                        self.log_test("Crypto Auto-Trader Scan", True, 
+                                    f"Scan found {len(signals)} signals with SMC analysis: {found_smc}")
+                        return True
+                    else:
+                        self.log_test("Crypto Auto-Trader Scan", True, "Scan completed, no signals found")
+                        return True
+                else:
+                    self.log_test("Crypto Auto-Trader Scan", True, f"Scan response: {data}")
+                    return True
+            else:
+                self.log_test("Crypto Auto-Trader Scan", False, f"HTTP {response.status_code}: {response.text}")
+                return False
+                
+        except Exception as e:
+            self.log_test("Crypto Auto-Trader Scan", False, f"Exception: {str(e)}")
+            return False
+    
+    def test_crypto_auto_trader_settings_get(self) -> bool:
+        """Test GET /api/crypto/auto-trader/settings - Get auto-trader settings"""
+        print("\n=== Testing Get Crypto Auto-Trader Settings ===")
+        
+        if not self.admin_token:
+            self.log_test("Get Crypto Auto-Trader Settings", False, "No admin token available")
+            return False
+            
+        try:
+            url = f"{BASE_URL}/crypto/auto-trader/settings"
+            response = self.session.get(url)
+            
+            if response.status_code == 200:
+                data = response.json()
+                expected_fields = ['ai_threshold', 'risk_per_trade', 'max_positions']
+                
+                if any(field in data for field in expected_fields):
+                    self.log_test("Get Crypto Auto-Trader Settings", True, 
+                                f"Settings received: {data}")
+                    return True
+                else:
+                    self.log_test("Get Crypto Auto-Trader Settings", True, f"Settings response: {data}")
+                    return True
+            else:
+                self.log_test("Get Crypto Auto-Trader Settings", False, f"HTTP {response.status_code}: {response.text}")
+                return False
+                
+        except Exception as e:
+            self.log_test("Get Crypto Auto-Trader Settings", False, f"Exception: {str(e)}")
+            return False
+    
+    def test_crypto_auto_trader_settings_update(self) -> bool:
+        """Test PUT /api/crypto/auto-trader/settings - Update risk settings"""
+        print("\n=== Testing Update Crypto Auto-Trader Settings ===")
+        
+        if not self.admin_token:
+            self.log_test("Update Crypto Auto-Trader Settings", False, "No admin token available")
+            return False
+            
+        try:
+            url = f"{BASE_URL}/crypto/auto-trader/settings"
+            params = {
+                "ai_threshold": 75,
+                "risk_per_trade": 2.0
+            }
+            response = self.session.put(url, params=params)
+            
+            if response.status_code == 200:
+                data = response.json()
+                if data.get("success"):
+                    self.log_test("Update Crypto Auto-Trader Settings", True, 
+                                f"Settings updated: {data}")
+                    return True
+                else:
+                    self.log_test("Update Crypto Auto-Trader Settings", False, f"Update failed: {data}")
+                    return False
+            else:
+                self.log_test("Update Crypto Auto-Trader Settings", False, f"HTTP {response.status_code}: {response.text}")
+                return False
+                
+        except Exception as e:
+            self.log_test("Update Crypto Auto-Trader Settings", False, f"Exception: {str(e)}")
+            return False
+    
+    def test_crypto_auto_trader_stop(self) -> bool:
+        """Test POST /api/crypto/auto-trader/stop - Stop auto-trader"""
+        print("\n=== Testing Crypto Auto-Trader Stop ===")
+        
+        if not self.admin_token:
+            self.log_test("Crypto Auto-Trader Stop", False, "No admin token available")
+            return False
+            
+        try:
+            url = f"{BASE_URL}/crypto/auto-trader/stop"
+            response = self.session.post(url)
+            
+            if response.status_code == 200:
+                data = response.json()
+                if data.get("success"):
+                    self.log_test("Crypto Auto-Trader Stop", True, f"Auto-trader stopped: {data}")
+                    return True
+                else:
+                    self.log_test("Crypto Auto-Trader Stop", False, f"Stop failed: {data}")
+                    return False
+            else:
+                self.log_test("Crypto Auto-Trader Stop", False, f"HTTP {response.status_code}: {response.text}")
+                return False
+                
+        except Exception as e:
+            self.log_test("Crypto Auto-Trader Stop", False, f"Exception: {str(e)}")
+            return False
+    
+    def test_crypto_pairs(self) -> bool:
+        """Test GET /api/crypto/pairs - Get supported crypto pairs"""
+        print("\n=== Testing Crypto Pairs ===")
+        
+        try:
+            url = f"{BASE_URL}/crypto/pairs"
+            response = self.session.get(url)
+            
+            if response.status_code == 200:
+                data = response.json()
+                if isinstance(data, dict) and 'pairs' in data:
+                    pairs = data.get('pairs', [])
+                    self.log_test("Crypto Pairs", True, f"Found {len(pairs)} crypto pairs")
+                    return True
+                elif isinstance(data, list):
+                    self.log_test("Crypto Pairs", True, f"Found {len(data)} crypto pairs (list format)")
+                    return True
+                else:
+                    self.log_test("Crypto Pairs", True, f"Pairs response: {data}")
+                    return True
+            else:
+                self.log_test("Crypto Pairs", False, f"HTTP {response.status_code}: {response.text}")
+                return False
+                
+        except Exception as e:
+            self.log_test("Crypto Pairs", False, f"Exception: {str(e)}")
+            return False
+    
+    def test_crypto_prices(self) -> bool:
+        """Test GET /api/crypto/prices - Get all crypto prices"""
+        print("\n=== Testing Crypto Prices ===")
+        
+        try:
+            url = f"{BASE_URL}/crypto/prices"
+            params = {"exchange": "binance"}
+            response = self.session.get(url, params=params)
+            
+            if response.status_code == 200:
+                data = response.json()
+                if isinstance(data, dict) and 'prices' in data:
+                    prices = data.get('prices', {})
+                    self.log_test("Crypto Prices", True, f"Found prices for {len(prices)} pairs")
+                    return True
+                elif isinstance(data, dict):
+                    self.log_test("Crypto Prices", True, f"Found prices for {len(data)} pairs (dict format)")
+                    return True
+                else:
+                    self.log_test("Crypto Prices", True, f"Prices response: {data}")
+                    return True
+            else:
+                self.log_test("Crypto Prices", False, f"HTTP {response.status_code}: {response.text}")
+                return False
+                
+        except Exception as e:
+            self.log_test("Crypto Prices", False, f"Exception: {str(e)}")
+            return False
     
     def run_all_tests(self):
         """Run all backend API tests"""
