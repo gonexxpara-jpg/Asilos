@@ -1452,6 +1452,17 @@ class APITester:
             self.test_trade_mode_get()
             self.test_trade_mode_set()
             self.test_pool_calculate_returns()
+            
+            print("\n₿ Testing Crypto Auto-Trading APIs...")
+            self.test_crypto_pairs()
+            self.test_crypto_prices()
+            self.test_crypto_signals()
+            self.test_crypto_auto_trader_status()
+            self.test_crypto_auto_trader_start()
+            self.test_crypto_auto_trader_scan()
+            self.test_crypto_auto_trader_settings_get()
+            self.test_crypto_auto_trader_settings_update()
+            self.test_crypto_auto_trader_stop()
         
         # Summary
         print("\n" + "="*60)
