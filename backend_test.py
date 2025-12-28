@@ -2070,6 +2070,8 @@ class APITester:
         ranking_tests = [r for r in self.test_results if any(keyword in r["test"].lower() for keyword in ["ranking", "leaderboard", "tier"])]
         downloads_tests = [r for r in self.test_results if any(keyword in r["test"].lower() for keyword in ["download", "documentation"])]
         crypto_tests = [r for r in self.test_results if any(keyword in r["test"].lower() for keyword in ["crypto", "auto-trader", "pairs", "prices"])]
+        site_settings_tests = [r for r in self.test_results if any(keyword in r["test"].lower() for keyword in ["site settings", "public site", "admin site"])]
+        win_rate_tests = [r for r in self.test_results if any(keyword in r["test"].lower() for keyword in ["win rate", "overall win", "user win"])]
         
         print("\n🔐 AUTHENTICATION:")
         for result in auth_tests:
