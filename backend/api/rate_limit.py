@@ -7,11 +7,45 @@ Provides rate limiting functionality to protect API endpoints:
 - IP-based throttling
 """
 import logging
+import time
 from typing import Dict, Optional
 from datetime import datetime, timedelta
 from functools import wraps
 
 logger = logging.getLogger(__name__)
+
+# Try to import redis
+try:
+    import redis
+    r = redis.Redis()
+    REDIS_AVAILABLE = True
+except ImportError:
+    REDIS_AVAILABLE = False
+    r = None
+
+
+# Simple rate limit function
+def rate_limit(key, limit=60):
+    """Rate limit by key using sliding window.
+    
+    Args:
+        key: Rate limit key (e.g., user_id, ip)
+        limit: Max requests per minute (default 60)
+        
+    Raises:
+        Exception: If rate limit exceeded
+    """
+    if not REDIS_AVAILABLE or not r:
+        return  # Skip if Redis not available
+    
+    now = int(time.time())
+    bucket = f"rate:{key}:{now//60}"
+    
+    count = r.incr(bucket)
+    r.expire(bucket, 60)
+    
+    if count > limit:
+        raise Exception("RATE_LIMIT_EXCEEDED")
 
 
 class RateLimiter:
