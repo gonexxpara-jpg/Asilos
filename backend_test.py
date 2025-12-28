@@ -1641,14 +1641,16 @@ class APITester:
                                     f"No trades but win rate is {overall_win_rate}%")
                         return False
                 else:
-                    # Verify that winning + losing = total
+                    # Verify that winning + losing <= total (break-even trades are possible)
                     calculated_total = winning_trades + losing_trades
-                    if calculated_total == total_trades:
+                    break_even_trades = total_trades - calculated_total
+                    
+                    if calculated_total <= total_trades:
                         # Verify win rate calculation
                         expected_win_rate = round((winning_trades / total_trades) * 100, 2)
                         if abs(overall_win_rate - expected_win_rate) < 0.01:
                             self.log_test("Win Rate Calculation", True, 
-                                        f"Win rate calculation correct: {winning_trades}/{total_trades} = {overall_win_rate}%")
+                                        f"Win rate calculation correct: {winning_trades}/{total_trades} = {overall_win_rate}% (break-even: {break_even_trades})")
                             return True
                         else:
                             self.log_test("Win Rate Calculation", False, 
@@ -1656,7 +1658,7 @@ class APITester:
                             return False
                     else:
                         self.log_test("Win Rate Calculation", False, 
-                                    f"Trade count mismatch: winning({winning_trades}) + losing({losing_trades}) != total({total_trades})")
+                                    f"Trade count error: winning({winning_trades}) + losing({losing_trades}) > total({total_trades})")
                         return False
             else:
                 self.log_test("Win Rate Calculation", False, f"HTTP {response.status_code}: {response.text}")
