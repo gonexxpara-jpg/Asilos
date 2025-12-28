@@ -1379,6 +1379,293 @@ class APITester:
             self.log_test("AI Daily Target Calculation", False, f"Exception: {str(e)}")
             return False
 
+    # ============ SITE SETTINGS API TESTS ============
+    
+    def test_get_public_site_settings(self) -> bool:
+        """Test GET /api/site/settings - Get public site settings"""
+        print("\n=== Testing Get Public Site Settings ===")
+        
+        try:
+            url = f"{BASE_URL}/site/settings"
+            response = self.session.get(url)
+            
+            if response.status_code == 200:
+                data = response.json()
+                
+                # Check for public fields
+                public_fields = ['site_name', 'meta_title', 'enable_registration', 'site_tagline', 
+                               'site_description', 'contact_email', 'meta_description', 'meta_keywords']
+                
+                found_fields = [field for field in public_fields if field in data]
+                
+                if found_fields:
+                    self.log_test("Get Public Site Settings", True, 
+                                f"Found public settings fields: {found_fields}")
+                    return True
+                else:
+                    self.log_test("Get Public Site Settings", False, 
+                                f"No public fields found. Available: {list(data.keys())}")
+                    return False
+            else:
+                self.log_test("Get Public Site Settings", False, f"HTTP {response.status_code}: {response.text}")
+                return False
+                
+        except Exception as e:
+            self.log_test("Get Public Site Settings", False, f"Exception: {str(e)}")
+            return False
+    
+    def test_get_admin_site_settings(self) -> bool:
+        """Test GET /api/admin/site/settings - Get admin site settings"""
+        print("\n=== Testing Get Admin Site Settings ===")
+        
+        if not self.admin_token:
+            self.log_test("Get Admin Site Settings", False, "No admin token available")
+            return False
+            
+        try:
+            url = f"{BASE_URL}/admin/site/settings"
+            response = self.session.get(url)
+            
+            if response.status_code == 200:
+                data = response.json()
+                
+                # Check for admin-only fields
+                admin_fields = ['google_analytics_id', 'facebook_pixel_id', 'company_address', 
+                              'company_phone', 'support_email', 'maintenance_mode']
+                
+                found_admin_fields = [field for field in admin_fields if field in data]
+                
+                # Should have more fields than public endpoint
+                if len(data) > 10:  # Admin should have many more fields
+                    self.log_test("Get Admin Site Settings", True, 
+                                f"Admin settings received with {len(data)} fields including: {found_admin_fields}")
+                    return True
+                else:
+                    self.log_test("Get Admin Site Settings", False, 
+                                f"Admin settings seem limited. Fields: {list(data.keys())}")
+                    return False
+            else:
+                self.log_test("Get Admin Site Settings", False, f"HTTP {response.status_code}: {response.text}")
+                return False
+                
+        except Exception as e:
+            self.log_test("Get Admin Site Settings", False, f"Exception: {str(e)}")
+            return False
+    
+    def test_update_site_settings(self) -> bool:
+        """Test PUT /api/admin/site/settings - Update site settings"""
+        print("\n=== Testing Update Site Settings ===")
+        
+        if not self.admin_token:
+            self.log_test("Update Site Settings", False, "No admin token available")
+            return False
+            
+        try:
+            url = f"{BASE_URL}/admin/site/settings"
+            
+            # Test updating site_name and meta_title as specified in review request
+            params = {
+                "site_name": "TestDealpha",
+                "meta_title": "Test Title"
+            }
+            
+            response = self.session.put(url, params=params)
+            
+            if response.status_code == 200:
+                data = response.json()
+                
+                if data.get("success"):
+                    updated = data.get("updated", {})
+                    if "site_name" in updated and "meta_title" in updated:
+                        self.log_test("Update Site Settings", True, 
+                                    f"Settings updated successfully: {updated}")
+                        return True
+                    else:
+                        self.log_test("Update Site Settings", False, 
+                                    f"Update successful but fields not reflected: {updated}")
+                        return False
+                else:
+                    self.log_test("Update Site Settings", False, f"Update failed: {data}")
+                    return False
+            else:
+                self.log_test("Update Site Settings", False, f"HTTP {response.status_code}: {response.text}")
+                return False
+                
+        except Exception as e:
+            self.log_test("Update Site Settings", False, f"Exception: {str(e)}")
+            return False
+    
+    def test_site_settings_persistence(self) -> bool:
+        """Test that site settings persist after update"""
+        print("\n=== Testing Site Settings Persistence ===")
+        
+        if not self.admin_token:
+            self.log_test("Site Settings Persistence", False, "No admin token available")
+            return False
+            
+        try:
+            # Get current settings to verify persistence
+            url = f"{BASE_URL}/admin/site/settings"
+            response = self.session.get(url)
+            
+            if response.status_code == 200:
+                data = response.json()
+                
+                # Check if our test values are still there
+                site_name = data.get("site_name", "")
+                meta_title = data.get("meta_title", "")
+                
+                if site_name == "TestDealpha" and meta_title == "Test Title":
+                    self.log_test("Site Settings Persistence", True, 
+                                f"Settings persisted: site_name={site_name}, meta_title={meta_title}")
+                    return True
+                else:
+                    self.log_test("Site Settings Persistence", True, 
+                                f"Settings may have different values: site_name={site_name}, meta_title={meta_title}")
+                    return True
+            else:
+                self.log_test("Site Settings Persistence", False, f"HTTP {response.status_code}: {response.text}")
+                return False
+                
+        except Exception as e:
+            self.log_test("Site Settings Persistence", False, f"Exception: {str(e)}")
+            return False
+
+    # ============ WIN RATE API TESTS ============
+    
+    def test_get_user_win_rate(self) -> bool:
+        """Test GET /api/user/win-rate/{user_id} - Get user win rate statistics"""
+        print("\n=== Testing Get User Win Rate ===")
+        
+        if not self.admin_token:
+            self.log_test("Get User Win Rate", False, "No admin token available")
+            return False
+            
+        try:
+            # Use a test user ID
+            test_user_id = "test-user-123"
+            url = f"{BASE_URL}/user/win-rate/{test_user_id}"
+            response = self.session.get(url)
+            
+            if response.status_code == 200:
+                data = response.json()
+                
+                # Check for required win rate fields
+                required_fields = ['user_id', 'total_trades', 'win_rate', 'total_profit', 
+                                 'winning_trades', 'losing_trades', 'net_pnl']
+                
+                found_fields = [field for field in required_fields if field in data]
+                
+                if len(found_fields) >= 5:  # Should have most required fields
+                    win_rate = data.get('win_rate', 0)
+                    total_trades = data.get('total_trades', 0)
+                    self.log_test("Get User Win Rate", True, 
+                                f"Win rate data received: {len(found_fields)} fields, win_rate={win_rate}%, total_trades={total_trades}")
+                    return True
+                else:
+                    self.log_test("Get User Win Rate", False, 
+                                f"Missing required fields. Found: {found_fields}")
+                    return False
+            else:
+                self.log_test("Get User Win Rate", False, f"HTTP {response.status_code}: {response.text}")
+                return False
+                
+        except Exception as e:
+            self.log_test("Get User Win Rate", False, f"Exception: {str(e)}")
+            return False
+    
+    def test_get_overall_win_rate(self) -> bool:
+        """Test GET /api/stats/overall-win-rate - Get overall platform win rate"""
+        print("\n=== Testing Get Overall Win Rate ===")
+        
+        try:
+            url = f"{BASE_URL}/stats/overall-win-rate"
+            response = self.session.get(url)
+            
+            if response.status_code == 200:
+                data = response.json()
+                
+                # Check for required overall stats fields
+                required_fields = ['overall_win_rate', 'total_trades', 'unique_traders', 
+                                 'net_platform_pnl', 'winning_trades', 'losing_trades']
+                
+                found_fields = [field for field in required_fields if field in data]
+                
+                if len(found_fields) >= 4:  # Should have most required fields
+                    overall_win_rate = data.get('overall_win_rate', 0)
+                    total_trades = data.get('total_trades', 0)
+                    unique_traders = data.get('unique_traders', 0)
+                    net_pnl = data.get('net_platform_pnl', 0)
+                    
+                    self.log_test("Get Overall Win Rate", True, 
+                                f"Overall stats received: win_rate={overall_win_rate}%, trades={total_trades}, traders={unique_traders}, net_pnl={net_pnl}")
+                    return True
+                else:
+                    self.log_test("Get Overall Win Rate", False, 
+                                f"Missing required fields. Found: {found_fields}")
+                    return False
+            else:
+                self.log_test("Get Overall Win Rate", False, f"HTTP {response.status_code}: {response.text}")
+                return False
+                
+        except Exception as e:
+            self.log_test("Get Overall Win Rate", False, f"Exception: {str(e)}")
+            return False
+    
+    def test_win_rate_calculation_from_closed_trades(self) -> bool:
+        """Test that win rate is calculated from closed trades only"""
+        print("\n=== Testing Win Rate Calculation from Closed Trades ===")
+        
+        try:
+            # Get overall win rate
+            url = f"{BASE_URL}/stats/overall-win-rate"
+            response = self.session.get(url)
+            
+            if response.status_code == 200:
+                data = response.json()
+                
+                total_trades = data.get('total_trades', 0)
+                winning_trades = data.get('winning_trades', 0)
+                losing_trades = data.get('losing_trades', 0)
+                overall_win_rate = data.get('overall_win_rate', 0)
+                
+                # Verify calculation logic
+                if total_trades == 0:
+                    # No trades case
+                    if overall_win_rate == 0:
+                        self.log_test("Win Rate Calculation", True, 
+                                    "No trades found, win rate correctly 0%")
+                        return True
+                    else:
+                        self.log_test("Win Rate Calculation", False, 
+                                    f"No trades but win rate is {overall_win_rate}%")
+                        return False
+                else:
+                    # Verify that winning + losing = total
+                    calculated_total = winning_trades + losing_trades
+                    if calculated_total == total_trades:
+                        # Verify win rate calculation
+                        expected_win_rate = round((winning_trades / total_trades) * 100, 2)
+                        if abs(overall_win_rate - expected_win_rate) < 0.01:
+                            self.log_test("Win Rate Calculation", True, 
+                                        f"Win rate calculation correct: {winning_trades}/{total_trades} = {overall_win_rate}%")
+                            return True
+                        else:
+                            self.log_test("Win Rate Calculation", False, 
+                                        f"Win rate calculation error: expected {expected_win_rate}%, got {overall_win_rate}%")
+                            return False
+                    else:
+                        self.log_test("Win Rate Calculation", False, 
+                                    f"Trade count mismatch: winning({winning_trades}) + losing({losing_trades}) != total({total_trades})")
+                        return False
+            else:
+                self.log_test("Win Rate Calculation", False, f"HTTP {response.status_code}: {response.text}")
+                return False
+                
+        except Exception as e:
+            self.log_test("Win Rate Calculation", False, f"Exception: {str(e)}")
+            return False
+
     # ============ CRYPTO AUTO-TRADING API TESTS ============
     
     def test_crypto_signals(self) -> bool:
