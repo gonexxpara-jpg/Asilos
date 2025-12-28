@@ -2113,6 +2113,16 @@ class APITester:
             status = "✅" if result["success"] else "❌"
             print(f"  {status} {result['test']}")
         
+        print("\n⚙️ SITE SETTINGS APIS:")
+        for result in site_settings_tests:
+            status = "✅" if result["success"] else "❌"
+            print(f"  {status} {result['test']}")
+        
+        print("\n📊 WIN RATE APIS:")
+        for result in win_rate_tests:
+            status = "✅" if result["success"] else "❌"
+            print(f"  {status} {result['test']}")
+        
         print("\n₿ CRYPTO AUTO-TRADING APIS:")
         for result in crypto_tests:
             status = "✅" if result["success"] else "❌"
