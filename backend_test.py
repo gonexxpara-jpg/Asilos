@@ -1096,6 +1096,281 @@ class APITester:
             self.log_test("Pool Calculate Returns", False, f"Exception: {str(e)}")
             return False
 
+    # ============ POOL TRADING MONTHLY PROFIT TARGETS API TESTS ============
+    
+    def test_pool_settings_monthly_targets(self) -> bool:
+        """Test GET /api/pool/settings - Verify monthly percentages and calculated_daily_targets"""
+        print("\n=== Testing Pool Settings with Monthly Targets ===")
+        
+        try:
+            url = f"{BASE_URL}/pool/settings"
+            response = self.session.get(url)
+            
+            if response.status_code == 200:
+                data = response.json()
+                
+                # Check for monthly percentage fields
+                monthly_fields = ['january_percent', 'february_percent', 'march_percent', 'april_percent',
+                                'may_percent', 'june_percent', 'july_percent', 'august_percent',
+                                'september_percent', 'october_percent', 'november_percent', 'december_percent']
+                
+                found_monthly = [field for field in monthly_fields if field in data]
+                
+                # Check for calculated_daily_targets
+                has_calculated_targets = 'calculated_daily_targets' in data
+                
+                if found_monthly and has_calculated_targets:
+                    daily_targets = data.get('calculated_daily_targets', {})
+                    self.log_test("Pool Settings Monthly Targets", True, 
+                                f"Found {len(found_monthly)} monthly fields and calculated_daily_targets with keys: {list(daily_targets.keys())}")
+                    return True
+                elif found_monthly:
+                    self.log_test("Pool Settings Monthly Targets", False, 
+                                f"Found monthly fields but missing calculated_daily_targets: {found_monthly}")
+                    return False
+                else:
+                    self.log_test("Pool Settings Monthly Targets", False, 
+                                f"Missing monthly percentage fields. Available fields: {list(data.keys())}")
+                    return False
+            else:
+                self.log_test("Pool Settings Monthly Targets", False, f"HTTP {response.status_code}: {response.text}")
+                return False
+                
+        except Exception as e:
+            self.log_test("Pool Settings Monthly Targets", False, f"Exception: {str(e)}")
+            return False
+    
+    def test_pool_yearly_overview(self) -> bool:
+        """Test GET /api/pool/yearly-overview - Verify all 12 months with target_percent and total_yearly_target"""
+        print("\n=== Testing Pool Yearly Overview ===")
+        
+        try:
+            url = f"{BASE_URL}/pool/yearly-overview"
+            response = self.session.get(url)
+            
+            if response.status_code == 200:
+                data = response.json()
+                
+                # Check for required fields
+                required_fields = ['year', 'months', 'total_yearly_target']
+                missing_fields = [field for field in required_fields if field not in data]
+                
+                if missing_fields:
+                    self.log_test("Pool Yearly Overview", False, f"Missing required fields: {missing_fields}")
+                    return False
+                
+                months = data.get('months', [])
+                if len(months) != 12:
+                    self.log_test("Pool Yearly Overview", False, f"Expected 12 months, got {len(months)}")
+                    return False
+                
+                # Check each month has target_percent
+                months_with_target = [m for m in months if 'target_percent' in m]
+                if len(months_with_target) != 12:
+                    self.log_test("Pool Yearly Overview", False, f"Only {len(months_with_target)} months have target_percent")
+                    return False
+                
+                total_yearly = data.get('total_yearly_target', 0)
+                self.log_test("Pool Yearly Overview", True, 
+                            f"Found all 12 months with target_percent, total_yearly_target: {total_yearly}%")
+                return True
+            else:
+                self.log_test("Pool Yearly Overview", False, f"HTTP {response.status_code}: {response.text}")
+                return False
+                
+        except Exception as e:
+            self.log_test("Pool Yearly Overview", False, f"Exception: {str(e)}")
+            return False
+    
+    def test_pool_monthly_calendar(self) -> bool:
+        """Test GET /api/pool/monthly-calendar?month=12 - Verify daily_targets, weekly_totals, today_target"""
+        print("\n=== Testing Pool Monthly Calendar ===")
+        
+        try:
+            url = f"{BASE_URL}/pool/monthly-calendar"
+            params = {"month": 12}  # Test December as specified in review request
+            response = self.session.get(url, params=params)
+            
+            if response.status_code == 200:
+                data = response.json()
+                
+                # Check for required fields
+                required_fields = ['daily_targets', 'weekly_totals', 'today_target', 'monthly_target']
+                missing_fields = [field for field in required_fields if field not in data]
+                
+                if missing_fields:
+                    self.log_test("Pool Monthly Calendar", False, f"Missing required fields: {missing_fields}")
+                    return False
+                
+                daily_targets = data.get('daily_targets', {})
+                weekly_totals = data.get('weekly_totals', {})
+                today_target = data.get('today_target', 0)
+                monthly_target = data.get('monthly_target', 0)
+                
+                # Verify daily targets has entries for December (should have 31 days)
+                if len(daily_targets) == 0:
+                    self.log_test("Pool Monthly Calendar", False, "No daily_targets found")
+                    return False
+                
+                # Verify weekly totals exist
+                if len(weekly_totals) == 0:
+                    self.log_test("Pool Monthly Calendar", False, "No weekly_totals found")
+                    return False
+                
+                # Check that daily targets sum approximately to monthly target
+                daily_sum = sum(float(v) for v in daily_targets.values())
+                tolerance = 0.1  # Allow small rounding differences
+                if abs(daily_sum - monthly_target) > tolerance:
+                    self.log_test("Pool Monthly Calendar", False, 
+                                f"Daily targets sum ({daily_sum}) doesn't match monthly target ({monthly_target})")
+                    return False
+                
+                self.log_test("Pool Monthly Calendar", True, 
+                            f"Calendar for month 12: {len(daily_targets)} daily targets, {len(weekly_totals)} weekly totals, today_target: {today_target}%")
+                return True
+            else:
+                self.log_test("Pool Monthly Calendar", False, f"HTTP {response.status_code}: {response.text}")
+                return False
+                
+        except Exception as e:
+            self.log_test("Pool Monthly Calendar", False, f"Exception: {str(e)}")
+            return False
+    
+    def test_pool_update_monthly_targets(self) -> bool:
+        """Test PUT /api/admin/pool/monthly-targets - Update settings and verify recalculation"""
+        print("\n=== Testing Update Pool Monthly Targets ===")
+        
+        if not self.admin_token:
+            self.log_test("Update Pool Monthly Targets", False, "No admin token available")
+            return False
+            
+        try:
+            url = f"{BASE_URL}/admin/pool/monthly-targets"
+            
+            # Test updating January and February as specified in review request
+            params = {
+                "january_percent": 25,
+                "february_percent": 20
+            }
+            
+            response = self.session.put(url, params=params)
+            
+            if response.status_code == 200:
+                data = response.json()
+                
+                # Check for success
+                if not data.get("success"):
+                    self.log_test("Update Pool Monthly Targets", False, f"Update failed: {data}")
+                    return False
+                
+                # Check for calculated_daily_targets in response
+                if 'calculated_daily_targets' not in data:
+                    self.log_test("Update Pool Monthly Targets", False, "Missing calculated_daily_targets in response")
+                    return False
+                
+                # Verify the updated values are reflected
+                updated = data.get('updated', {})
+                if 'january_percent' not in updated or 'february_percent' not in updated:
+                    self.log_test("Update Pool Monthly Targets", False, f"Updated values not reflected: {updated}")
+                    return False
+                
+                # Check that daily targets were recalculated
+                daily_calc = data.get('calculated_daily_targets', {})
+                if not daily_calc or 'daily_targets' not in daily_calc:
+                    self.log_test("Update Pool Monthly Targets", False, "Daily targets not recalculated")
+                    return False
+                
+                self.log_test("Update Pool Monthly Targets", True, 
+                            f"Successfully updated monthly targets and recalculated daily targets: {list(daily_calc.keys())}")
+                return True
+            else:
+                self.log_test("Update Pool Monthly Targets", False, f"HTTP {response.status_code}: {response.text}")
+                return False
+                
+        except Exception as e:
+            self.log_test("Update Pool Monthly Targets", False, f"Exception: {str(e)}")
+            return False
+    
+    def test_pool_monthly_targets_ai_calculation(self) -> bool:
+        """Test that AI properly calculates daily targets with SMC patterns and volatility"""
+        print("\n=== Testing AI Daily Target Calculation ===")
+        
+        try:
+            # Get monthly calendar to analyze AI calculation patterns
+            url = f"{BASE_URL}/pool/monthly-calendar"
+            params = {"month": 12}
+            response = self.session.get(url, params=params)
+            
+            if response.status_code == 200:
+                data = response.json()
+                daily_targets = data.get('daily_targets', {})
+                
+                if not daily_targets:
+                    self.log_test("AI Daily Target Calculation", False, "No daily targets to analyze")
+                    return False
+                
+                # Convert to list of (day, target, weekday) for analysis
+                import calendar
+                from datetime import date
+                year = data.get('year', 2024)
+                month = data.get('month', 12)
+                
+                daily_analysis = []
+                for day_str, target in daily_targets.items():
+                    day = int(day_str)
+                    d = date(year, month, day)
+                    weekday = d.weekday()  # 0=Monday, 6=Sunday
+                    daily_analysis.append((day, float(target), weekday))
+                
+                # Check for SMC institutional patterns (higher mid-week)
+                weekday_targets = {}
+                for day, target, weekday in daily_analysis:
+                    if weekday not in weekday_targets:
+                        weekday_targets[weekday] = []
+                    weekday_targets[weekday].append(target)
+                
+                # Calculate average for each weekday
+                weekday_averages = {}
+                for weekday, targets in weekday_targets.items():
+                    weekday_averages[weekday] = sum(targets) / len(targets)
+                
+                # Check that Tuesday-Thursday (1-3) have higher averages than weekends (5-6)
+                midweek_avg = (weekday_averages.get(1, 0) + weekday_averages.get(2, 0) + weekday_averages.get(3, 0)) / 3
+                weekend_avg = (weekday_averages.get(5, 0) + weekday_averages.get(6, 0)) / 2
+                
+                has_smc_pattern = midweek_avg > weekend_avg
+                
+                # Check for volatility (targets should vary, not all the same)
+                unique_targets = len(set(target for _, target, _ in daily_analysis))
+                has_volatility = unique_targets > 5  # Should have variety
+                
+                # Check weekend reduction
+                has_weekend_reduction = weekend_avg < midweek_avg
+                
+                analysis_results = []
+                if has_smc_pattern:
+                    analysis_results.append("SMC institutional patterns")
+                if has_volatility:
+                    analysis_results.append(f"volatility factor ({unique_targets} unique targets)")
+                if has_weekend_reduction:
+                    analysis_results.append("weekend reduction")
+                
+                if analysis_results:
+                    self.log_test("AI Daily Target Calculation", True, 
+                                f"AI calculation working with: {', '.join(analysis_results)}")
+                    return True
+                else:
+                    self.log_test("AI Daily Target Calculation", False, 
+                                f"AI patterns not detected. Midweek: {midweek_avg:.3f}, Weekend: {weekend_avg:.3f}, Unique: {unique_targets}")
+                    return False
+            else:
+                self.log_test("AI Daily Target Calculation", False, f"HTTP {response.status_code}: {response.text}")
+                return False
+                
+        except Exception as e:
+            self.log_test("AI Daily Target Calculation", False, f"Exception: {str(e)}")
+            return False
+
     # ============ CRYPTO AUTO-TRADING API TESTS ============
     
     def test_crypto_signals(self) -> bool:
