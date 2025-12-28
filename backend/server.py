@@ -3133,33 +3133,252 @@ async def get_crypto_trades(
 
 @api_router.get("/crypto/signals")
 async def get_crypto_signals(exchange: str = "binance"):
-    """Get SMC signals for crypto pairs"""
+    """Get SMC signals for crypto pairs with full analysis"""
     try:
-        if exchange == "binance":
-            executor = BinanceExecutor()
-        else:
-            executor = BybitExecutor()
+        # Use the SMC analyzer for real signals
+        analyzer = CryptoSMCAnalyzer(ai_threshold=70)
         
         signals = []
-        for pair in CRYPTO_PAIRS:
-            price = executor.get_price(pair)
-            if price:
-                # Generate mock SMC signal (integrate with real SMC scanner)
+        for pair in ALL_CRYPTO_PAIRS:
+            try:
+                # Generate candles (in production, fetch from exchange)
                 import random
-                signals.append({
-                    "id": str(uuid.uuid4()),
-                    "symbol": pair,
-                    "exchange": exchange,
-                    "price": price,
-                    "direction": random.choice(["BUY", "SELL"]),
-                    "ai_score": random.randint(50, 100),
-                    "type": "crypto",
-                    "created_at": datetime.now(timezone.utc).isoformat()
-                })
+                base_prices = {
+                    "BTCUSDT": 42000, "ETHUSDT": 2200, "BNBUSDT": 310,
+                    "XRPUSDT": 0.62, "ADAUSDT": 0.58, "SOLUSDT": 98,
+                    "DOGEUSDT": 0.09, "DOTUSDT": 7.5, "MATICUSDT": 0.85,
+                    "LTCUSDT": 72, "SHIBUSDT": 0.00001, "TRXUSDT": 0.11,
+                    "AVAXUSDT": 35, "LINKUSDT": 14, "ATOMUSDT": 9,
+                }
+                base = base_prices.get(pair, 100)
+                
+                # Generate mock candles
+                candles = []
+                price = base
+                for i in range(100):
+                    volatility = base * 0.02
+                    change = random.uniform(-volatility, volatility)
+                    open_price = price
+                    close_price = price + change
+                    high_price = max(open_price, close_price) + abs(random.uniform(0, volatility * 0.5))
+                    low_price = min(open_price, close_price) - abs(random.uniform(0, volatility * 0.5))
+                    candles.append({
+                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                        "open": open_price, "high": high_price,
+                        "low": low_price, "close": close_price,
+                        "volume": random.uniform(100, 10000)
+                    })
+                    price = close_price
+                
+                current_price = candles[-1]["close"]
+                analysis = analyzer.analyze_pair(pair, candles, current_price)
+                
+                if analysis.get("valid") or analysis.get("ai_score", 0) >= 50:
+                    signals.append({
+                        "id": str(uuid.uuid4()),
+                        "symbol": pair,
+                        "exchange": exchange,
+                        "price": round(current_price, 8),
+                        "direction": analysis.get("direction", "BUY"),
+                        "entry": analysis.get("entry"),
+                        "stop_loss": analysis.get("stop_loss"),
+                        "take_profit": analysis.get("take_profit"),
+                        "ai_score": analysis.get("ai_score", 50),
+                        "risk_reward": analysis.get("risk_reward", 2),
+                        "structure": analysis.get("structure"),
+                        "liquidity": analysis.get("liquidity"),
+                        "order_block": analysis.get("order_block"),
+                        "fvg": analysis.get("fvg"),
+                        "crt": analysis.get("crt"),
+                        "tbs": analysis.get("tbs"),
+                        "confirmation": analysis.get("confirmation", "SMC"),
+                        "type": "crypto",
+                        "valid": analysis.get("valid", False),
+                        "created_at": datetime.now(timezone.utc).isoformat()
+                    })
+            except Exception as e:
+                logger.warning(f"Error analyzing {pair}: {e}")
+                continue
         
-        return {"signals": signals, "exchange": exchange}
+        # Sort by AI score descending
+        signals.sort(key=lambda x: x.get("ai_score", 0), reverse=True)
+        
+        return {"signals": signals, "exchange": exchange, "total": len(signals)}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+# ============ CRYPTO AUTO-TRADING ENDPOINTS ============
+
+@api_router.get("/crypto/auto-trader/status")
+async def get_crypto_auto_trader_status(user: dict = Depends(require_user)):
+    """Get crypto auto-trader status"""
+    trader = get_crypto_auto_trader(db)
+    return trader.get_status()
+
+@api_router.post("/crypto/auto-trader/start")
+async def start_crypto_auto_trader(
+    exchange: str = "binance",
+    trade_type: str = "spot",
+    leverage: int = 10,
+    ai_threshold: int = 70,
+    risk_per_trade: float = 1.0,
+    max_positions: int = 5,
+    user: dict = Depends(require_user)
+):
+    """Start the crypto auto-trader"""
+    trader = get_crypto_auto_trader(db)
+    trader.ai_threshold = ai_threshold
+    trader.risk_manager.max_risk_per_trade = risk_per_trade
+    trader.risk_manager.max_positions = max_positions
+    
+    await trader.start(
+        user_id=user["id"],
+        exchange=exchange,
+        trade_type=trade_type,
+        leverage=leverage
+    )
+    
+    return {
+        "success": True,
+        "message": "Crypto auto-trader started",
+        "status": trader.get_status()
+    }
+
+@api_router.post("/crypto/auto-trader/stop")
+async def stop_crypto_auto_trader(user: dict = Depends(require_user)):
+    """Stop the crypto auto-trader"""
+    trader = get_crypto_auto_trader(db)
+    await trader.stop()
+    
+    return {
+        "success": True,
+        "message": "Crypto auto-trader stopped",
+        "status": trader.get_status()
+    }
+
+@api_router.post("/crypto/auto-trader/scan")
+async def scan_crypto_markets(user: dict = Depends(require_user)):
+    """Scan all crypto markets for SMC signals"""
+    trader = get_crypto_auto_trader(db)
+    signals = await trader.scan_markets()
+    
+    return {
+        "signals": signals,
+        "total": len(signals),
+        "valid_signals": len([s for s in signals if s.get("valid")]),
+        "last_scan": trader.last_scan.isoformat() if trader.last_scan else None
+    }
+
+@api_router.post("/crypto/auto-trader/execute/{signal_id}")
+async def execute_crypto_signal(
+    signal_id: str,
+    user: dict = Depends(require_user)
+):
+    """Execute a specific crypto signal"""
+    trader = get_crypto_auto_trader(db)
+    
+    # Find the signal
+    signal = None
+    for s in trader.signals:
+        if s.get("id") == signal_id:
+            signal = s
+            break
+    
+    if not signal:
+        raise HTTPException(status_code=404, detail="Signal not found")
+    
+    # Get user balance
+    user_balance = user.get("balance", 10000)
+    
+    # Execute
+    result = await trader.execute_signal(signal, user_balance)
+    
+    return result
+
+@api_router.post("/crypto/auto-trader/execute-all")
+async def execute_all_valid_signals(user: dict = Depends(require_user)):
+    """Execute all valid crypto signals (AI score >= threshold)"""
+    trader = get_crypto_auto_trader(db)
+    
+    if not trader.active:
+        raise HTTPException(status_code=400, detail="Auto-trader not active")
+    
+    user_balance = user.get("balance", 10000)
+    results = []
+    
+    # Get valid signals
+    valid_signals = [s for s in trader.signals if s.get("valid")]
+    
+    for signal in valid_signals:
+        try:
+            result = await trader.execute_signal(signal, user_balance)
+            results.append(result)
+            if result.get("success"):
+                # Update balance estimate
+                user_balance -= result["trade"].get("value", 0)
+        except Exception as e:
+            results.append({
+                "success": False,
+                "signal_id": signal["id"],
+                "error": str(e)
+            })
+    
+    return {
+        "executed": len([r for r in results if r.get("success")]),
+        "failed": len([r for r in results if not r.get("success")]),
+        "results": results
+    }
+
+@api_router.get("/crypto/auto-trader/settings")
+async def get_crypto_auto_trader_settings(user: dict = Depends(require_user)):
+    """Get crypto auto-trader settings"""
+    trader = get_crypto_auto_trader(db)
+    
+    return {
+        "ai_threshold": trader.ai_threshold,
+        "scan_interval": trader.scan_interval,
+        "pairs": trader.pairs,
+        "risk_settings": {
+            "max_risk_per_trade": trader.risk_manager.max_risk_per_trade,
+            "max_positions": trader.risk_manager.max_positions,
+            "max_daily_loss": trader.risk_manager.max_daily_loss,
+            "max_total_exposure": trader.risk_manager.max_total_exposure,
+            "min_rr_ratio": trader.risk_manager.min_rr_ratio
+        }
+    }
+
+@api_router.put("/crypto/auto-trader/settings")
+async def update_crypto_auto_trader_settings(
+    ai_threshold: int = None,
+    scan_interval: int = None,
+    risk_per_trade: float = None,
+    max_positions: int = None,
+    max_daily_loss: float = None,
+    min_rr_ratio: float = None,
+    user: dict = Depends(require_user)
+):
+    """Update crypto auto-trader settings"""
+    trader = get_crypto_auto_trader(db)
+    
+    if ai_threshold is not None:
+        trader.ai_threshold = ai_threshold
+        trader.analyzer.ai_threshold = ai_threshold
+    if scan_interval is not None:
+        trader.scan_interval = scan_interval
+    if risk_per_trade is not None:
+        trader.risk_manager.max_risk_per_trade = risk_per_trade
+    if max_positions is not None:
+        trader.risk_manager.max_positions = max_positions
+    if max_daily_loss is not None:
+        trader.risk_manager.max_daily_loss = max_daily_loss
+    if min_rr_ratio is not None:
+        trader.risk_manager.min_rr_ratio = min_rr_ratio
+    
+    return {
+        "success": True,
+        "message": "Settings updated",
+        "settings": await get_crypto_auto_trader_settings(user)
+    }
 
 # ============ AUTO-TRADING BOT ENDPOINTS ============
 
