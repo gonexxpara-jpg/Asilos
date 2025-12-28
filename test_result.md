@@ -214,6 +214,7 @@ metadata:
 
 test_plan:
   current_focus:
+    - "Pool Trading Monthly Profit Targets API"
     - "Crypto SMC Signals API"
     - "Crypto Auto-Trader Start API"
     - "Crypto Auto-Trader Scan API"
@@ -223,5 +224,7 @@ test_plan:
   test_priority: "high_first"
 
 agent_communication:
+  - agent: "testing"
+    message: "✅ POOL TRADING MONTHLY PROFIT TARGETS FEATURE FULLY TESTED AND WORKING. All 4 required endpoints tested successfully: 1) GET /api/pool/settings returns monthly percentages (january_percent, february_percent, etc.) and calculated_daily_targets object. 2) GET /api/pool/yearly-overview returns all 12 months with target_percent and total_yearly_target (245.0%). 3) GET /api/pool/monthly-calendar?month=12 returns daily_targets (31 days), weekly_totals (5 weeks), and today_target with proper validation that daily targets sum to monthly target. 4) PUT /api/admin/pool/monthly-targets successfully updates settings and recalculates daily targets. AI calculation properly implements SMC institutional trading patterns with higher mid-week returns, volatility factor creating 31 unique daily targets, and weekend reduction factor. Feature ready for production use."
   - agent: "testing"
     message: "✅ ALL CRYPTO AUTO-TRADING BACKEND TESTS PASSED (9/9). Complete SMC integration verified with full analysis including BOS, Order Blocks, FVG, Liquidity, CRT displacement, and TBS confirmation. Auto-trader supports 30+ crypto pairs with strict money management. All APIs working correctly: signals, status, start, scan, settings (get/update), stop, pairs, and prices. Ready for frontend integration testing."
