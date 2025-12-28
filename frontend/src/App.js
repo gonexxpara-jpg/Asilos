@@ -5681,23 +5681,6 @@ const PoolTradingPage = ({ store }) => {
           </div>
         </div>
       )}
-                      {tx.type === "deposit" ? <ArrowDownRight className="w-4 h-4 text-green-400" /> : tx.type === "return" ? <TrendingUp className="w-4 h-4 text-blue-400" /> : <ArrowUpRight className="w-4 h-4 text-red-400" />}
-                    </div>
-                    <div>
-                      <p className="text-white font-medium capitalize">{tx.type}</p>
-                      <p className="text-slate-400 text-xs">{tx.description}</p>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <p className={`font-bold ${tx.type === "withdrawal" ? "text-red-400" : "text-green-400"}`}>{tx.type === "withdrawal" ? "-" : "+"}${(tx.amount || 0).toFixed(2)}</p>
-                    <p className="text-slate-400 text-xs">{new Date(tx.created_at).toLocaleString()}</p>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-      )}
     </div>
   );
 };
