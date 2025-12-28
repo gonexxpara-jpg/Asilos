@@ -2030,6 +2030,17 @@ class APITester:
             self.test_pool_update_monthly_targets()
             self.test_pool_monthly_targets_ai_calculation()
             
+            print("\n⚙️ Testing Site Settings APIs...")
+            self.test_get_public_site_settings()
+            self.test_get_admin_site_settings()
+            self.test_update_site_settings()
+            self.test_site_settings_persistence()
+            
+            print("\n📊 Testing Win Rate APIs...")
+            self.test_get_user_win_rate()
+            self.test_get_overall_win_rate()
+            self.test_win_rate_calculation_from_closed_trades()
+            
             print("\n₿ Testing Crypto Auto-Trading APIs...")
             self.test_crypto_pairs()
             self.test_crypto_prices()
