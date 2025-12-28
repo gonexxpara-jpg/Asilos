@@ -6080,31 +6080,76 @@ const PoolTradingPage = ({ store }) => {
 // Admin Pool Settings Page
 const AdminPoolSettingsPage = ({ store }) => {
   const [settings, setSettings] = useState(null);
+  const [yearlyOverview, setYearlyOverview] = useState(null);
+  const [monthlyCalendar, setMonthlyCalendar] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [activeTab, setActiveTab] = useState("monthly");
+  const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
+  
+  const monthNames = ["January", "February", "March", "April", "May", "June", 
+                      "July", "August", "September", "October", "November", "December"];
+  const monthKeys = ["january", "february", "march", "april", "may", "june",
+                     "july", "august", "september", "october", "november", "december"];
   const dayNames = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 
-  useEffect(() => { loadSettings(); }, []);
+  useEffect(() => { loadAllData(); }, []);
+  
+  useEffect(() => { loadMonthlyCalendar(); }, [selectedMonth]);
 
-  const loadSettings = async () => {
+  const loadAllData = async () => {
     setLoading(true);
     try {
-      const res = await axios.get(`${API}/pool/settings`);
-      setSettings(res.data);
+      const [settingsRes, yearlyRes] = await Promise.all([
+        axios.get(`${API}/pool/settings`),
+        axios.get(`${API}/pool/yearly-overview`)
+      ]);
+      setSettings(settingsRes.data);
+      setYearlyOverview(yearlyRes.data);
+      await loadMonthlyCalendar();
     } catch (error) { console.error("Error loading pool settings:", error); }
     setLoading(false);
   };
 
-  const handleSave = async () => {
+  const loadMonthlyCalendar = async () => {
+    try {
+      const res = await axios.get(`${API}/pool/monthly-calendar?month=${selectedMonth}`);
+      setMonthlyCalendar(res.data);
+    } catch (error) { console.error("Error loading calendar:", error); }
+  };
+
+  const handleSaveMonthlyTargets = async () => {
     setSaving(true);
     try {
       const params = new URLSearchParams();
-      Object.entries(settings).forEach(([key, value]) => {
-        if (key !== "id" && key !== "updated_at" && key !== "current_pool_total") params.append(key, value);
+      monthKeys.forEach((key) => {
+        if (settings?.[`${key}_percent`] !== undefined) {
+          params.append(`${key}_percent`, settings[`${key}_percent`]);
+        }
+      });
+      if (settings?.volatility_factor !== undefined) params.append("volatility_factor", settings.volatility_factor);
+      if (settings?.weekend_reduction !== undefined) params.append("weekend_reduction", settings.weekend_reduction);
+      if (settings?.use_monthly_targets !== undefined) params.append("use_monthly_targets", settings.use_monthly_targets);
+      
+      await axios.put(`${API}/admin/pool/monthly-targets?${params.toString()}`);
+      alert("Monthly targets saved! AI will recalculate daily distributions.");
+      loadAllData();
+    } catch (error) { alert("Failed to save settings"); }
+    setSaving(false);
+  };
+
+  const handleSavePoolRules = async () => {
+    setSaving(true);
+    try {
+      const params = new URLSearchParams();
+      const ruleKeys = ["min_deposit", "max_deposit", "max_pool_capacity", "lock_period_days", 
+                        "withdrawal_fee_percent", "compound_returns", "pool_active", "pool_paused"];
+      ruleKeys.forEach((key) => {
+        if (settings?.[key] !== undefined) params.append(key, settings[key]);
       });
       await axios.put(`${API}/admin/pool/settings?${params.toString()}`);
-      alert("Pool settings saved!");
-      loadSettings();
+      alert("Pool rules saved!");
+      loadAllData();
     } catch (error) { alert("Failed to save settings"); }
     setSaving(false);
   };
@@ -6113,106 +6158,401 @@ const AdminPoolSettingsPage = ({ store }) => {
     if (!window.confirm("Calculate daily returns for all investments?")) return;
     try {
       const res = await axios.post(`${API}/pool/calculate-returns`);
-      alert(`Processed: ${res.data.processed_investments} investments\nTotal paid: $${res.data.total_returns_paid}`);
+      alert(`Processed: ${res.data.processed_investments} investments\nTotal paid: $${res.data.total_returns_paid?.toFixed(2) || 0}`);
     } catch (error) { alert("Failed to calculate returns"); }
   };
 
   const updateSetting = (key, value) => setSettings(prev => ({ ...prev, [key]: value }));
 
-  if (loading) return <div className="flex items-center justify-center h-64"><RefreshCw className="w-8 h-8 text-blue-400 animate-spin" /></div>;
+  const getMonthColor = (percent) => {
+    if (percent >= 25) return "from-green-500 to-emerald-600";
+    if (percent >= 20) return "from-blue-500 to-indigo-600";
+    if (percent >= 15) return "from-purple-500 to-violet-600";
+    return "from-orange-500 to-amber-600";
+  };
+
+  if (loading) return (
+    <div className="flex items-center justify-center h-64">
+      <RefreshCw className="w-8 h-8 text-blue-400 animate-spin" />
+    </div>
+  );
+
+  const totalYearly = monthKeys.reduce((sum, key) => sum + (settings?.[`${key}_percent`] || 0), 0);
 
   return (
     <div className="space-y-6">
+      {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-white flex items-center gap-2"><Settings className="w-6 h-6 text-blue-400" /> Pool Trading Settings</h1>
-          <p className="text-slate-400 mt-1">Configure daily returns and pool rules</p>
+          <h1 className="text-2xl font-bold text-white flex items-center gap-2">
+            <PiggyBank className="w-6 h-6 text-blue-400" /> 
+            Pool Trading Settings
+          </h1>
+          <p className="text-slate-400 mt-1">Set monthly profit targets • AI calculates daily distributions</p>
         </div>
         <div className="flex gap-2">
           <button onClick={handleCalculateReturns} className="flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg">
             <DollarSign className="w-4 h-4" /> Calculate Returns
           </button>
-          <button onClick={handleSave} disabled={saving} className="flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg">
-            {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Save
+        </div>
+      </div>
+
+      {/* Status Overview */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="bg-gradient-to-br from-blue-600 to-blue-800 rounded-xl p-4">
+          <p className="text-blue-200 text-sm">Pool Total</p>
+          <p className="text-2xl font-bold text-white">${(settings?.current_pool_total || 0).toLocaleString()}</p>
+        </div>
+        <div className="bg-gradient-to-br from-green-600 to-green-800 rounded-xl p-4">
+          <p className="text-green-200 text-sm">Yearly Target</p>
+          <p className="text-2xl font-bold text-white">{totalYearly.toFixed(1)}%</p>
+        </div>
+        <div className="bg-gradient-to-br from-purple-600 to-purple-800 rounded-xl p-4">
+          <p className="text-purple-200 text-sm">Today's Target</p>
+          <p className="text-2xl font-bold text-white">{monthlyCalendar?.today_target?.toFixed(2) || 0}%</p>
+        </div>
+        <div className={`rounded-xl p-4 ${settings?.pool_active && !settings?.pool_paused ? 'bg-gradient-to-br from-emerald-600 to-emerald-800' : 'bg-gradient-to-br from-red-600 to-red-800'}`}>
+          <p className={`text-sm ${settings?.pool_active && !settings?.pool_paused ? 'text-emerald-200' : 'text-red-200'}`}>Status</p>
+          <p className="text-2xl font-bold text-white">{settings?.pool_active && !settings?.pool_paused ? 'ACTIVE' : 'PAUSED'}</p>
+        </div>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex gap-2 border-b border-slate-700">
+        {[
+          { id: "monthly", label: "Monthly Targets", icon: Calendar },
+          { id: "calendar", label: "Daily Calendar", icon: BarChart3 },
+          { id: "rules", label: "Pool Rules", icon: Settings }
+        ].map(tab => (
+          <button
+            key={tab.id}
+            onClick={() => setActiveTab(tab.id)}
+            className={`flex items-center gap-2 px-4 py-3 transition-colors ${
+              activeTab === tab.id 
+                ? "text-white border-b-2 border-blue-500" 
+                : "text-slate-400 hover:text-white"
+            }`}
+          >
+            <tab.icon className="w-4 h-4" />
+            {tab.label}
           </button>
-        </div>
+        ))}
       </div>
 
-      {/* Status */}
-      <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
-        <h3 className="text-lg font-medium text-white mb-4">Pool Status</h3>
-        <div className="grid md:grid-cols-3 gap-4">
-          <div className="p-4 bg-slate-700/50 rounded-lg">
-            <p className="text-slate-400 text-sm mb-2">Current Pool Total</p>
-            <p className="text-2xl font-bold text-white">${(settings?.current_pool_total || 0).toLocaleString()}</p>
-          </div>
-          <label className="flex items-center gap-2 cursor-pointer p-4">
-            <input type="checkbox" checked={settings?.pool_active || false} onChange={(e) => updateSetting("pool_active", e.target.checked)} className="w-5 h-5 rounded" />
-            <span className="text-white">Pool Active</span>
-          </label>
-          <label className="flex items-center gap-2 cursor-pointer p-4">
-            <input type="checkbox" checked={settings?.pool_paused || false} onChange={(e) => updateSetting("pool_paused", e.target.checked)} className="w-5 h-5 rounded" />
-            <span className="text-white">Pool Paused</span>
-          </label>
-        </div>
-      </div>
+      {/* Monthly Targets Tab */}
+      {activeTab === "monthly" && (
+        <div className="space-y-6">
+          <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+            <div className="flex items-center justify-between mb-6">
+              <div>
+                <h3 className="text-lg font-medium text-white">Monthly Profit Targets</h3>
+                <p className="text-slate-400 text-sm">Set target returns for each month. AI will distribute into daily variable percentages.</p>
+              </div>
+              <button onClick={handleSaveMonthlyTargets} disabled={saving} className="flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg">
+                {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Save Targets
+              </button>
+            </div>
 
-      {/* Daily Returns */}
-      <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
-        <h3 className="text-lg font-medium text-white mb-4">Daily Return Percentages</h3>
-        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4">
-          {dayNames.map((day) => (
-            <div key={day} className="space-y-2">
-              <label className="block text-slate-400 text-sm capitalize">{day}</label>
-              <div className="relative">
-                <input type="number" step="0.1" value={settings?.[`${day}_percent`] || 0} onChange={(e) => updateSetting(`${day}_percent`, parseFloat(e.target.value) || 0)} className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-3 py-2 pr-8" />
-                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">%</span>
+            {/* Monthly Cards Grid */}
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 mb-6">
+              {monthNames.map((month, idx) => {
+                const key = monthKeys[idx];
+                const percent = settings?.[`${key}_percent`] || 0;
+                const isCurrent = idx === new Date().getMonth();
+                
+                return (
+                  <div 
+                    key={month}
+                    className={`relative overflow-hidden rounded-xl p-4 ${
+                      isCurrent ? 'ring-2 ring-yellow-400' : ''
+                    }`}
+                  >
+                    <div className={`absolute inset-0 bg-gradient-to-br ${getMonthColor(percent)} opacity-20`} />
+                    <div className="relative">
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-white font-medium">{month}</span>
+                        {isCurrent && <span className="px-2 py-0.5 bg-yellow-500/20 text-yellow-400 text-xs rounded">NOW</span>}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="number"
+                          step="0.5"
+                          min="0"
+                          max="100"
+                          value={percent}
+                          onChange={(e) => updateSetting(`${key}_percent`, parseFloat(e.target.value) || 0)}
+                          className="w-20 bg-slate-700/50 border border-slate-600 text-white text-lg font-bold rounded-lg px-2 py-1 text-center"
+                        />
+                        <span className="text-white text-lg">%</span>
+                      </div>
+                      <div className="mt-2 h-2 bg-slate-700/50 rounded-full overflow-hidden">
+                        <div 
+                          className={`h-full bg-gradient-to-r ${getMonthColor(percent)} transition-all`}
+                          style={{ width: `${Math.min(percent * 4, 100)}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Summary */}
+            <div className="grid md:grid-cols-3 gap-4">
+              <div className="bg-slate-700/50 rounded-xl p-4">
+                <p className="text-slate-400 text-sm mb-1">Total Yearly Return</p>
+                <p className="text-3xl font-bold text-white">{totalYearly.toFixed(1)}%</p>
+                <p className="text-slate-400 text-xs mt-1">Avg: {(totalYearly / 12).toFixed(1)}% per month</p>
+              </div>
+              <div className="bg-slate-700/50 rounded-xl p-4">
+                <p className="text-slate-400 text-sm mb-1">Volatility Factor</p>
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.1"
+                  value={settings?.volatility_factor || 0.3}
+                  onChange={(e) => updateSetting("volatility_factor", parseFloat(e.target.value))}
+                  className="w-full mt-2"
+                />
+                <p className="text-white text-center">{((settings?.volatility_factor || 0.3) * 100).toFixed(0)}%</p>
+                <p className="text-slate-400 text-xs text-center">Daily variance range</p>
+              </div>
+              <div className="bg-slate-700/50 rounded-xl p-4">
+                <p className="text-slate-400 text-sm mb-1">Weekend Reduction</p>
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.1"
+                  value={settings?.weekend_reduction || 0.5}
+                  onChange={(e) => updateSetting("weekend_reduction", parseFloat(e.target.value))}
+                  className="w-full mt-2"
+                />
+                <p className="text-white text-center">{((settings?.weekend_reduction || 0.5) * 100).toFixed(0)}%</p>
+                <p className="text-slate-400 text-xs text-center">Weekend vs weekday returns</p>
               </div>
             </div>
-          ))}
-        </div>
-        <div className="mt-4 p-3 bg-blue-500/10 border border-blue-500/30 rounded-lg">
-          <p className="text-blue-400 text-sm">Weekly Total: {dayNames.reduce((sum, day) => sum + (settings?.[`${day}_percent`] || 0), 0).toFixed(1)}%</p>
-        </div>
-      </div>
+          </div>
 
-      {/* Pool Rules */}
-      <div className="grid md:grid-cols-2 gap-6">
-        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
-          <h3 className="text-lg font-medium text-white mb-4">Deposit Limits</h3>
-          <div className="space-y-4">
-            <div>
-              <label className="block text-slate-400 text-sm mb-2">Minimum Deposit ($)</label>
-              <input type="number" value={settings?.min_deposit || 100} onChange={(e) => updateSetting("min_deposit", parseFloat(e.target.value) || 0)} className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2" />
-            </div>
-            <div>
-              <label className="block text-slate-400 text-sm mb-2">Maximum Deposit ($)</label>
-              <input type="number" value={settings?.max_deposit || 100000} onChange={(e) => updateSetting("max_deposit", parseFloat(e.target.value) || 0)} className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2" />
-            </div>
-            <div>
-              <label className="block text-slate-400 text-sm mb-2">Max Pool Capacity ($)</label>
-              <input type="number" value={settings?.max_pool_capacity || 1000000} onChange={(e) => updateSetting("max_pool_capacity", parseFloat(e.target.value) || 0)} className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2" />
+          {/* AI Explanation */}
+          <div className="bg-blue-500/10 border border-blue-500/30 rounded-xl p-4">
+            <div className="flex items-start gap-3">
+              <Sparkles className="w-5 h-5 text-blue-400 mt-0.5" />
+              <div>
+                <p className="text-blue-400 font-medium">How AI Distributes Monthly Targets</p>
+                <ul className="text-slate-400 text-sm mt-2 space-y-1">
+                  <li>• <strong>Tuesday-Thursday</strong>: Higher returns (peak institutional trading)</li>
+                  <li>• <strong>Monday & Friday</strong>: Moderate returns (market finding direction)</li>
+                  <li>• <strong>Weekends</strong>: Reduced returns based on weekend factor</li>
+                  <li>• <strong>Volatility</strong>: Adds natural variation to daily targets</li>
+                  <li>• <strong>SMC Engine</strong>: Executes trades to achieve daily targets</li>
+                </ul>
+              </div>
             </div>
           </div>
         </div>
-        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
-          <h3 className="text-lg font-medium text-white mb-4">Withdrawal Rules</h3>
-          <div className="space-y-4">
-            <div>
-              <label className="block text-slate-400 text-sm mb-2">Lock Period (Days)</label>
-              <input type="number" value={settings?.lock_period_days || 7} onChange={(e) => updateSetting("lock_period_days", parseInt(e.target.value) || 0)} className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2" />
+      )}
+
+      {/* Daily Calendar Tab */}
+      {activeTab === "calendar" && (
+        <div className="space-y-6">
+          <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+            <div className="flex items-center justify-between mb-6">
+              <div>
+                <h3 className="text-lg font-medium text-white">Daily Profit Calendar</h3>
+                <p className="text-slate-400 text-sm">AI-calculated daily targets for {monthlyCalendar?.month_name || ''}</p>
+              </div>
+              <select
+                value={selectedMonth}
+                onChange={(e) => setSelectedMonth(parseInt(e.target.value))}
+                className="bg-slate-700 text-white px-4 py-2 rounded-lg"
+              >
+                {monthNames.map((month, idx) => (
+                  <option key={month} value={idx + 1}>{month}</option>
+                ))}
+              </select>
             </div>
-            <div>
-              <label className="block text-slate-400 text-sm mb-2">Withdrawal Fee (%)</label>
-              <input type="number" step="0.1" value={settings?.withdrawal_fee_percent || 2} onChange={(e) => updateSetting("withdrawal_fee_percent", parseFloat(e.target.value) || 0)} className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2" />
+
+            {/* Month Summary */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+              <div className="bg-slate-700/50 rounded-lg p-3">
+                <p className="text-slate-400 text-xs">Monthly Target</p>
+                <p className="text-xl font-bold text-white">{monthlyCalendar?.monthly_target || 0}%</p>
+              </div>
+              <div className="bg-slate-700/50 rounded-lg p-3">
+                <p className="text-slate-400 text-xs">Base Daily Rate</p>
+                <p className="text-xl font-bold text-blue-400">{monthlyCalendar?.base_daily_rate?.toFixed(3) || 0}%</p>
+              </div>
+              <div className="bg-slate-700/50 rounded-lg p-3">
+                <p className="text-slate-400 text-xs">Today's Target</p>
+                <p className="text-xl font-bold text-green-400">{monthlyCalendar?.today_target?.toFixed(3) || 0}%</p>
+              </div>
+              <div className="bg-slate-700/50 rounded-lg p-3">
+                <p className="text-slate-400 text-xs">Trading Days</p>
+                <p className="text-xl font-bold text-white">{monthlyCalendar?.weekdays || 0} weekdays</p>
+              </div>
             </div>
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input type="checkbox" checked={settings?.compound_returns || false} onChange={(e) => updateSetting("compound_returns", e.target.checked)} className="w-5 h-5 rounded" />
-              <span className="text-white">Compound Returns</span>
-            </label>
+
+            {/* Calendar Grid */}
+            <div className="overflow-x-auto">
+              <div className="grid grid-cols-7 gap-1 min-w-[600px]">
+                {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(day => (
+                  <div key={day} className="text-center text-slate-400 text-sm py-2 font-medium">{day}</div>
+                ))}
+                
+                {/* Empty cells for days before month starts */}
+                {monthlyCalendar?.daily_targets && (() => {
+                  const firstDay = new Date(monthlyCalendar.year, monthlyCalendar.month - 1, 1).getDay();
+                  const cells = [];
+                  for (let i = 0; i < firstDay; i++) {
+                    cells.push(<div key={`empty-${i}`} className="p-2" />);
+                  }
+                  return cells;
+                })()}
+                
+                {/* Day cells */}
+                {monthlyCalendar?.daily_targets && Object.entries(monthlyCalendar.daily_targets).map(([day, target]) => {
+                  const isToday = parseInt(day) === monthlyCalendar.today_date && monthlyCalendar.month === new Date().getMonth() + 1;
+                  const d = new Date(monthlyCalendar.year, monthlyCalendar.month - 1, parseInt(day));
+                  const isWeekend = d.getDay() === 0 || d.getDay() === 6;
+                  
+                  return (
+                    <div 
+                      key={day}
+                      className={`p-2 rounded-lg text-center transition-all ${
+                        isToday 
+                          ? 'bg-blue-600 ring-2 ring-blue-400' 
+                          : isWeekend 
+                            ? 'bg-slate-700/30' 
+                            : 'bg-slate-700/50 hover:bg-slate-700'
+                      }`}
+                    >
+                      <div className={`text-xs ${isToday ? 'text-blue-200' : 'text-slate-400'}`}>{day}</div>
+                      <div className={`text-sm font-bold ${
+                        isToday ? 'text-white' : target >= 0.8 ? 'text-green-400' : target >= 0.5 ? 'text-yellow-400' : 'text-slate-400'
+                      }`}>
+                        {target.toFixed(2)}%
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Weekly Totals */}
+            {monthlyCalendar?.weekly_totals && (
+              <div className="mt-6">
+                <h4 className="text-white font-medium mb-3">Weekly Breakdown</h4>
+                <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                  {Object.entries(monthlyCalendar.weekly_totals).map(([week, total]) => (
+                    <div key={week} className="bg-slate-700/50 rounded-lg p-3">
+                      <p className="text-slate-400 text-xs">{week}</p>
+                      <p className="text-lg font-bold text-white">{total}%</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
-      </div>
+      )}
+
+      {/* Pool Rules Tab */}
+      {activeTab === "rules" && (
+        <div className="space-y-6">
+          <div className="flex justify-end">
+            <button onClick={handleSavePoolRules} disabled={saving} className="flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg">
+              {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Save Rules
+            </button>
+          </div>
+
+          <div className="grid md:grid-cols-2 gap-6">
+            {/* Status */}
+            <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+              <h3 className="text-lg font-medium text-white mb-4">Pool Status</h3>
+              <div className="space-y-4">
+                <label className="flex items-center justify-between p-3 bg-slate-700/50 rounded-lg cursor-pointer">
+                  <span className="text-white">Pool Active</span>
+                  <input type="checkbox" checked={settings?.pool_active || false} onChange={(e) => updateSetting("pool_active", e.target.checked)} className="w-5 h-5 rounded" />
+                </label>
+                <label className="flex items-center justify-between p-3 bg-slate-700/50 rounded-lg cursor-pointer">
+                  <span className="text-white">Pool Paused</span>
+                  <input type="checkbox" checked={settings?.pool_paused || false} onChange={(e) => updateSetting("pool_paused", e.target.checked)} className="w-5 h-5 rounded" />
+                </label>
+                <label className="flex items-center justify-between p-3 bg-slate-700/50 rounded-lg cursor-pointer">
+                  <span className="text-white">Use Monthly Targets</span>
+                  <input type="checkbox" checked={settings?.use_monthly_targets !== false} onChange={(e) => updateSetting("use_monthly_targets", e.target.checked)} className="w-5 h-5 rounded" />
+                </label>
+                <label className="flex items-center justify-between p-3 bg-slate-700/50 rounded-lg cursor-pointer">
+                  <span className="text-white">Compound Returns</span>
+                  <input type="checkbox" checked={settings?.compound_returns || false} onChange={(e) => updateSetting("compound_returns", e.target.checked)} className="w-5 h-5 rounded" />
+                </label>
+              </div>
+            </div>
+
+            {/* Deposit Limits */}
+            <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+              <h3 className="text-lg font-medium text-white mb-4">Deposit Limits</h3>
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-slate-400 text-sm mb-2">Minimum Deposit ($)</label>
+                  <input type="number" value={settings?.min_deposit || 100} onChange={(e) => updateSetting("min_deposit", parseFloat(e.target.value) || 0)} className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2" />
+                </div>
+                <div>
+                  <label className="block text-slate-400 text-sm mb-2">Maximum Deposit ($)</label>
+                  <input type="number" value={settings?.max_deposit || 100000} onChange={(e) => updateSetting("max_deposit", parseFloat(e.target.value) || 0)} className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2" />
+                </div>
+                <div>
+                  <label className="block text-slate-400 text-sm mb-2">Max Pool Capacity ($)</label>
+                  <input type="number" value={settings?.max_pool_capacity || 1000000} onChange={(e) => updateSetting("max_pool_capacity", parseFloat(e.target.value) || 0)} className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2" />
+                </div>
+              </div>
+            </div>
+
+            {/* Withdrawal Rules */}
+            <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+              <h3 className="text-lg font-medium text-white mb-4">Withdrawal Rules</h3>
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-slate-400 text-sm mb-2">Lock Period (Days)</label>
+                  <input type="number" value={settings?.lock_period_days || 7} onChange={(e) => updateSetting("lock_period_days", parseInt(e.target.value) || 0)} className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2" />
+                </div>
+                <div>
+                  <label className="block text-slate-400 text-sm mb-2">Withdrawal Fee (%)</label>
+                  <input type="number" step="0.1" value={settings?.withdrawal_fee_percent || 2} onChange={(e) => updateSetting("withdrawal_fee_percent", parseFloat(e.target.value) || 0)} className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2" />
+                </div>
+              </div>
+            </div>
+
+            {/* Capacity */}
+            <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+              <h3 className="text-lg font-medium text-white mb-4">Pool Capacity</h3>
+              <div className="space-y-4">
+                <div>
+                  <div className="flex justify-between text-sm mb-2">
+                    <span className="text-slate-400">Current Total</span>
+                    <span className="text-white">${(settings?.current_pool_total || 0).toLocaleString()}</span>
+                  </div>
+                  <div className="flex justify-between text-sm mb-2">
+                    <span className="text-slate-400">Max Capacity</span>
+                    <span className="text-white">${(settings?.max_pool_capacity || 1000000).toLocaleString()}</span>
+                  </div>
+                  <div className="h-4 bg-slate-700 rounded-full overflow-hidden">
+                    <div 
+                      className="h-full bg-gradient-to-r from-blue-500 to-purple-500"
+                      style={{ width: `${Math.min((settings?.current_pool_total || 0) / (settings?.max_pool_capacity || 1000000) * 100, 100)}%` }}
+                    />
+                  </div>
+                  <p className="text-slate-400 text-xs mt-2 text-center">
+                    {((settings?.current_pool_total || 0) / (settings?.max_pool_capacity || 1000000) * 100).toFixed(1)}% filled
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
