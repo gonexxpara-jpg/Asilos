@@ -1194,6 +1194,201 @@ async def change_password(old_password: str, new_password: str, user: dict = Dep
 
 # ============ ADMIN ENDPOINTS ============
 
+# ============ SITE SETTINGS ENDPOINTS ============
+
+@api_router.get("/site/settings")
+async def get_site_settings():
+    """Get public site settings"""
+    settings = await db.site_settings.find_one({"id": "site_settings"}, {"_id": 0})
+    if not settings:
+        default = SiteSettings()
+        settings = default.model_dump()
+        settings["updated_at"] = settings["updated_at"].isoformat()
+    
+    # Return only public fields
+    public_fields = [
+        "site_name", "site_tagline", "site_description", "contact_email",
+        "meta_title", "meta_description", "meta_keywords", "og_image",
+        "twitter_url", "telegram_url", "discord_url", "youtube_url",
+        "company_name", "terms_url", "privacy_url", "risk_disclaimer",
+        "enable_registration", "enable_referrals", "enable_pool_trading",
+        "enable_crypto_trading", "enable_copy_trading", "maintenance_mode",
+        "maintenance_message"
+    ]
+    return {k: settings.get(k) for k in public_fields if k in settings}
+
+@api_router.get("/admin/site/settings")
+async def admin_get_site_settings(admin: dict = Depends(require_admin)):
+    """Get all site settings (admin only)"""
+    settings = await db.site_settings.find_one({"id": "site_settings"}, {"_id": 0})
+    if not settings:
+        default = SiteSettings()
+        settings = default.model_dump()
+        settings["updated_at"] = settings["updated_at"].isoformat()
+        await db.site_settings.insert_one({**settings, "id": "site_settings"})
+    return settings
+
+@api_router.put("/admin/site/settings")
+async def admin_update_site_settings(
+    # Basic Info
+    site_name: str = Query(None),
+    site_tagline: str = Query(None),
+    site_description: str = Query(None),
+    contact_email: str = Query(None),
+    support_email: str = Query(None),
+    # SEO Settings
+    meta_title: str = Query(None),
+    meta_description: str = Query(None),
+    meta_keywords: str = Query(None),
+    og_image: str = Query(None),
+    # Social Links
+    twitter_url: str = Query(None),
+    telegram_url: str = Query(None),
+    discord_url: str = Query(None),
+    youtube_url: str = Query(None),
+    # Company Info
+    company_name: str = Query(None),
+    company_address: str = Query(None),
+    company_phone: str = Query(None),
+    # Legal
+    terms_url: str = Query(None),
+    privacy_url: str = Query(None),
+    risk_disclaimer: str = Query(None),
+    # Feature Toggles
+    enable_registration: bool = Query(None),
+    enable_referrals: bool = Query(None),
+    enable_pool_trading: bool = Query(None),
+    enable_crypto_trading: bool = Query(None),
+    enable_copy_trading: bool = Query(None),
+    maintenance_mode: bool = Query(None),
+    maintenance_message: str = Query(None),
+    # Analytics
+    google_analytics_id: str = Query(None),
+    facebook_pixel_id: str = Query(None),
+    admin: dict = Depends(require_admin)
+):
+    """Update site settings (admin only)"""
+    current = await db.site_settings.find_one({"id": "site_settings"}) or {}
+    
+    updates = {"updated_at": datetime.now(timezone.utc).isoformat()}
+    
+    # Map all possible updates
+    field_map = {
+        "site_name": site_name, "site_tagline": site_tagline, "site_description": site_description,
+        "contact_email": contact_email, "support_email": support_email,
+        "meta_title": meta_title, "meta_description": meta_description, "meta_keywords": meta_keywords,
+        "og_image": og_image, "twitter_url": twitter_url, "telegram_url": telegram_url,
+        "discord_url": discord_url, "youtube_url": youtube_url, "company_name": company_name,
+        "company_address": company_address, "company_phone": company_phone,
+        "terms_url": terms_url, "privacy_url": privacy_url, "risk_disclaimer": risk_disclaimer,
+        "enable_registration": enable_registration, "enable_referrals": enable_referrals,
+        "enable_pool_trading": enable_pool_trading, "enable_crypto_trading": enable_crypto_trading,
+        "enable_copy_trading": enable_copy_trading, "maintenance_mode": maintenance_mode,
+        "maintenance_message": maintenance_message, "google_analytics_id": google_analytics_id,
+        "facebook_pixel_id": facebook_pixel_id
+    }
+    
+    for key, value in field_map.items():
+        if value is not None:
+            updates[key] = value
+    
+    await db.site_settings.update_one(
+        {"id": "site_settings"},
+        {"$set": {**current, **updates, "id": "site_settings"}},
+        upsert=True
+    )
+    
+    return {"success": True, "updated": {k: v for k, v in updates.items() if k != "updated_at"}}
+
+# ============ WIN RATE ENDPOINTS ============
+
+@api_router.get("/user/win-rate/{user_id}")
+async def get_user_win_rate(user_id: str, user: dict = Depends(require_user)):
+    """Get individual user's win rate statistics"""
+    # Calculate from trades
+    trades = await db.trades.find({"user_id": user_id, "status": "closed"}, {"_id": 0}).to_list(1000)
+    
+    if not trades:
+        return {
+            "user_id": user_id,
+            "total_trades": 0,
+            "winning_trades": 0,
+            "losing_trades": 0,
+            "win_rate": 0.0,
+            "total_profit": 0.0,
+            "total_loss": 0.0,
+            "net_pnl": 0.0,
+            "best_trade": 0.0,
+            "worst_trade": 0.0,
+            "average_win": 0.0,
+            "average_loss": 0.0,
+            "profit_factor": 0.0
+        }
+    
+    winning_trades = [t for t in trades if t.get("pnl", 0) > 0]
+    losing_trades = [t for t in trades if t.get("pnl", 0) < 0]
+    
+    total_profit = sum(t.get("pnl", 0) for t in winning_trades)
+    total_loss = abs(sum(t.get("pnl", 0) for t in losing_trades))
+    
+    return {
+        "user_id": user_id,
+        "total_trades": len(trades),
+        "winning_trades": len(winning_trades),
+        "losing_trades": len(losing_trades),
+        "win_rate": round(len(winning_trades) / len(trades) * 100, 2) if trades else 0,
+        "total_profit": round(total_profit, 2),
+        "total_loss": round(total_loss, 2),
+        "net_pnl": round(total_profit - total_loss, 2),
+        "best_trade": round(max((t.get("pnl", 0) for t in trades), default=0), 2),
+        "worst_trade": round(min((t.get("pnl", 0) for t in trades), default=0), 2),
+        "average_win": round(total_profit / len(winning_trades), 2) if winning_trades else 0,
+        "average_loss": round(total_loss / len(losing_trades), 2) if losing_trades else 0,
+        "profit_factor": round(total_profit / total_loss, 2) if total_loss > 0 else 0
+    }
+
+@api_router.get("/stats/overall-win-rate")
+async def get_overall_win_rate():
+    """Get site-wide overall win rate statistics"""
+    # Get all closed trades
+    trades = await db.trades.find({"status": "closed"}, {"_id": 0}).to_list(10000)
+    
+    # Get unique traders
+    unique_traders = len(set(t.get("user_id") for t in trades))
+    
+    if not trades:
+        return {
+            "total_trades": 0,
+            "winning_trades": 0,
+            "losing_trades": 0,
+            "overall_win_rate": 0.0,
+            "total_volume": 0.0,
+            "net_platform_pnl": 0.0,
+            "unique_traders": 0,
+            "average_trade_size": 0.0
+        }
+    
+    winning_trades = [t for t in trades if t.get("pnl", 0) > 0]
+    losing_trades = [t for t in trades if t.get("pnl", 0) < 0]
+    
+    total_profit = sum(t.get("pnl", 0) for t in winning_trades)
+    total_loss = abs(sum(t.get("pnl", 0) for t in losing_trades))
+    total_volume = sum(abs(t.get("pnl", 0)) for t in trades)
+    
+    return {
+        "total_trades": len(trades),
+        "winning_trades": len(winning_trades),
+        "losing_trades": len(losing_trades),
+        "overall_win_rate": round(len(winning_trades) / len(trades) * 100, 2) if trades else 0,
+        "total_profit": round(total_profit, 2),
+        "total_loss": round(total_loss, 2),
+        "net_platform_pnl": round(total_profit - total_loss, 2),
+        "total_volume": round(total_volume, 2),
+        "unique_traders": unique_traders,
+        "average_trade_size": round(total_volume / len(trades), 2) if trades else 0,
+        "profit_factor": round(total_profit / total_loss, 2) if total_loss > 0 else 0
+    }
+
 @api_router.get("/admin/users")
 async def admin_get_users(admin: dict = Depends(require_admin)):
     """Get all users (admin only)"""
