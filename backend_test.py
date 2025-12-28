@@ -1728,6 +1728,13 @@ class APITester:
             self.test_trade_mode_set()
             self.test_pool_calculate_returns()
             
+            print("\n🎯 Testing Pool Trading Monthly Profit Targets...")
+            self.test_pool_settings_monthly_targets()
+            self.test_pool_yearly_overview()
+            self.test_pool_monthly_calendar()
+            self.test_pool_update_monthly_targets()
+            self.test_pool_monthly_targets_ai_calculation()
+            
             print("\n₿ Testing Crypto Auto-Trading APIs...")
             self.test_crypto_pairs()
             self.test_crypto_prices()
