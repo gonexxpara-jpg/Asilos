@@ -223,6 +223,7 @@ const Sidebar = ({ activeTab, setActiveTab, sidebarOpen, setSidebarOpen, botActi
     { id: "admin-rankings", label: "Ranking Settings", icon: Trophy },
     { id: "admin-pool", label: "Pool Settings", icon: PiggyBank },
     { id: "admin-downloads", label: "Downloads", icon: Rocket },
+    { id: "admin-site", label: "Site Settings", icon: Globe },
     { id: "admin-settings", label: "Platform Settings", icon: Settings },
   ];
 
