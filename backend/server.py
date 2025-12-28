@@ -374,7 +374,20 @@ class UserRanking(BaseModel):
 class PoolSettings(BaseModel):
     """Admin-configurable pool trading settings"""
     id: str = "pool_settings"
-    # Daily return percentages (Mon=0, Sun=6)
+    # Monthly return percentages (January = 0, December = 11)
+    january_percent: float = 20.0
+    february_percent: float = 18.0
+    march_percent: float = 22.0
+    april_percent: float = 19.0
+    may_percent: float = 21.0
+    june_percent: float = 17.0
+    july_percent: float = 20.0
+    august_percent: float = 18.0
+    september_percent: float = 22.0
+    october_percent: float = 19.0
+    november_percent: float = 21.0
+    december_percent: float = 20.0
+    # Legacy daily percentages (now auto-calculated from monthly)
     monday_percent: float = 2.0
     tuesday_percent: float = 3.0
     wednesday_percent: float = 2.5
@@ -396,6 +409,10 @@ class PoolSettings(BaseModel):
     # Return calculation
     compound_returns: bool = True  # If True, returns added to capital
     return_time_utc: int = 0  # Hour in UTC when returns are calculated (0 = midnight)
+    # AI Distribution settings
+    use_monthly_targets: bool = True  # Use monthly % instead of fixed daily
+    volatility_factor: float = 0.3  # How much daily returns can vary (0-1)
+    weekend_reduction: float = 0.5  # Weekend returns as fraction of weekday
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class PoolInvestment(BaseModel):
