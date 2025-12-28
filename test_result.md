@@ -145,6 +145,30 @@ backend:
         agent: "testing"
         comment: "✅ Crypto Auto-Trading Engine fully functional. Supports 30+ crypto pairs, strict money management (risk per trade, max positions, daily loss limits), AI threshold filtering, and auto-execution capabilities."
 
+  - task: "Site Settings API"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ Site Settings APIs fully working. GET /api/site/settings returns public settings (site_name, meta_title, enable_registration, etc.). GET /api/admin/site/settings returns full admin settings with 30+ fields including analytics and company info. PUT /api/admin/site/settings successfully updates settings with persistence verified. Settings persist correctly after updates."
+
+  - task: "Win Rate Statistics API"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ Win Rate APIs fully working. GET /api/user/win-rate/{user_id} returns individual user statistics (total_trades, win_rate, total_profit, net_pnl, etc.). GET /api/stats/overall-win-rate returns platform-wide statistics (overall_win_rate=27.71%, total_trades=83, unique_traders=2, net_platform_pnl=306.46). Win rate calculation correctly handles closed trades only and accounts for break-even trades (35 break-even trades detected)."
+
 frontend:
   - task: "Crypto Trading Page Navigation"
     implemented: true
