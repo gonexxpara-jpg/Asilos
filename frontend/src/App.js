@@ -4854,6 +4854,436 @@ const AdminDownloadsPage = ({ store }) => {
   );
 };
 
+// Crypto Trading Page
+const CryptoTradingPage = ({ store }) => {
+  const [prices, setPrices] = useState({});
+  const [selectedExchange, setSelectedExchange] = useState("binance");
+  const [selectedPair, setSelectedPair] = useState("BTCUSDT");
+  const [tradeType, setTradeType] = useState("spot");
+  const [direction, setDirection] = useState("BUY");
+  const [quantity, setQuantity] = useState("0.001");
+  const [leverage, setLeverage] = useState(10);
+  const [loading, setLoading] = useState(false);
+  const [apiKeys, setApiKeys] = useState({});
+  const [showKeyModal, setShowKeyModal] = useState(false);
+  const [newApiKey, setNewApiKey] = useState("");
+  const [newApiSecret, setNewApiSecret] = useState("");
+  const [testnet, setTestnet] = useState(true);
+  const [trades, setTrades] = useState([]);
+  const [signals, setSignals] = useState([]);
+
+  const PAIRS = ["BTCUSDT", "ETHUSDT", "BNBUSDT", "XRPUSDT", "ADAUSDT", "SOLUSDT", "DOGEUSDT", "DOTUSDT", "MATICUSDT", "LTCUSDT"];
+
+  const loadPrices = useCallback(async () => {
+    try {
+      const res = await axios.get(`${API}/crypto/prices?exchange=${selectedExchange}`);
+      setPrices(res.data.prices || {});
+    } catch (error) {
+      console.error("Error loading prices:", error);
+    }
+  }, [selectedExchange]);
+
+  const loadApiKeys = useCallback(async () => {
+    if (!store.user?.id) return;
+    try {
+      const res = await axios.get(`${API}/crypto/keys/${store.user.id}`);
+      const keysMap = {};
+      (res.data.keys || []).forEach(k => { keysMap[k.exchange] = k; });
+      setApiKeys(keysMap);
+    } catch (error) {
+      console.error("Error loading keys:", error);
+    }
+  }, [store.user?.id]);
+
+  const loadTrades = useCallback(async () => {
+    if (!store.user?.id) return;
+    try {
+      const res = await axios.get(`${API}/crypto/trades/${store.user.id}`);
+      setTrades(res.data.trades || []);
+    } catch (error) {
+      console.error("Error loading trades:", error);
+    }
+  }, [store.user?.id]);
+
+  const loadSignals = useCallback(async () => {
+    try {
+      const res = await axios.get(`${API}/crypto/signals?exchange=${selectedExchange}`);
+      setSignals(res.data.signals || []);
+    } catch (error) {
+      console.error("Error loading signals:", error);
+    }
+  }, [selectedExchange]);
+
+  useEffect(() => {
+    loadPrices();
+    loadApiKeys();
+    loadTrades();
+    loadSignals();
+    const interval = setInterval(loadPrices, 30000);
+    return () => clearInterval(interval);
+  }, [loadPrices, loadApiKeys, loadTrades, loadSignals]);
+
+  const saveApiKeys = async () => {
+    if (!newApiKey || !newApiSecret) {
+      alert("Please enter both API Key and Secret");
+      return;
+    }
+    setLoading(true);
+    try {
+      await axios.post(`${API}/crypto/save-keys?user_id=${store.user.id}`, {
+        exchange: selectedExchange,
+        api_key: newApiKey,
+        api_secret: newApiSecret,
+        testnet: testnet
+      });
+      setShowKeyModal(false);
+      setNewApiKey("");
+      setNewApiSecret("");
+      loadApiKeys();
+      alert("API keys saved successfully!");
+    } catch (error) {
+      alert("Error saving keys: " + (error.response?.data?.detail || error.message));
+    }
+    setLoading(false);
+  };
+
+  const executeTrade = async () => {
+    if (!apiKeys[selectedExchange]) {
+      alert(`Please configure your ${selectedExchange.toUpperCase()} API keys first`);
+      setShowKeyModal(true);
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await axios.post(`${API}/crypto/trade/${store.user.id}?exchange=${selectedExchange}`, {
+        symbol: selectedPair,
+        direction: direction,
+        quantity: parseFloat(quantity),
+        trade_type: tradeType,
+        leverage: leverage
+      });
+      alert(`Trade executed! ${res.data.result?.orderId ? `Order ID: ${res.data.result.orderId}` : 'Check your exchange for details.'}`);
+      loadTrades();
+    } catch (error) {
+      alert("Trade error: " + (error.response?.data?.detail || error.message));
+    }
+    setLoading(false);
+  };
+
+  const currentPrice = prices[selectedPair]?.price || 0;
+  const change24h = prices[selectedPair]?.change_24h || 0;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-white">Crypto Trading</h1>
+          <p className="text-slate-400 text-sm">Trade on Binance & Bybit with SMC signals</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <select
+            value={selectedExchange}
+            onChange={(e) => setSelectedExchange(e.target.value)}
+            className="bg-slate-700 text-white px-3 py-2 rounded-lg text-sm"
+          >
+            <option value="binance">Binance</option>
+            <option value="bybit">Bybit</option>
+          </select>
+          <button
+            onClick={() => setShowKeyModal(true)}
+            className="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm rounded-lg"
+          >
+            {apiKeys[selectedExchange] ? "Update Keys" : "Add API Keys"}
+          </button>
+        </div>
+      </div>
+
+      {/* Price Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+        {PAIRS.slice(0, 5).map(pair => (
+          <div 
+            key={pair}
+            onClick={() => setSelectedPair(pair)}
+            className={`p-3 rounded-lg cursor-pointer transition-all ${
+              selectedPair === pair ? 'bg-blue-600 border-blue-500' : 'bg-slate-800 hover:bg-slate-700 border-slate-700'
+            } border`}
+          >
+            <div className="text-white font-medium text-sm">{pair.replace("USDT", "")}</div>
+            <div className="text-white font-bold">${prices[pair]?.price?.toLocaleString() || "—"}</div>
+            <div className={`text-xs ${(prices[pair]?.change_24h || 0) >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+              {(prices[pair]?.change_24h || 0) >= 0 ? '+' : ''}{(prices[pair]?.change_24h || 0).toFixed(2)}%
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Trading Panel */}
+      <div className="grid lg:grid-cols-3 gap-6">
+        {/* Trade Form */}
+        <div className="bg-slate-800 rounded-xl p-4 border border-slate-700">
+          <h2 className="text-lg font-medium text-white mb-4">New Trade</h2>
+          
+          <div className="space-y-4">
+            <div>
+              <label className="text-slate-400 text-sm">Pair</label>
+              <select
+                value={selectedPair}
+                onChange={(e) => setSelectedPair(e.target.value)}
+                className="w-full bg-slate-700 text-white px-3 py-2 rounded-lg mt-1"
+              >
+                {PAIRS.map(pair => (
+                  <option key={pair} value={pair}>{pair}</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="text-slate-400 text-sm">Trade Type</label>
+              <div className="grid grid-cols-2 gap-2 mt-1">
+                <button
+                  onClick={() => setTradeType("spot")}
+                  className={`px-3 py-2 rounded-lg text-sm font-medium ${
+                    tradeType === "spot" ? "bg-blue-600 text-white" : "bg-slate-700 text-slate-300"
+                  }`}
+                >
+                  Spot
+                </button>
+                <button
+                  onClick={() => setTradeType("futures")}
+                  className={`px-3 py-2 rounded-lg text-sm font-medium ${
+                    tradeType === "futures" ? "bg-purple-600 text-white" : "bg-slate-700 text-slate-300"
+                  }`}
+                >
+                  Futures
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label className="text-slate-400 text-sm">Direction</label>
+              <div className="grid grid-cols-2 gap-2 mt-1">
+                <button
+                  onClick={() => setDirection("BUY")}
+                  className={`px-3 py-2 rounded-lg text-sm font-medium ${
+                    direction === "BUY" ? "bg-green-600 text-white" : "bg-slate-700 text-slate-300"
+                  }`}
+                >
+                  ↑ BUY / LONG
+                </button>
+                <button
+                  onClick={() => setDirection("SELL")}
+                  className={`px-3 py-2 rounded-lg text-sm font-medium ${
+                    direction === "SELL" ? "bg-red-600 text-white" : "bg-slate-700 text-slate-300"
+                  }`}
+                >
+                  ↓ SELL / SHORT
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label className="text-slate-400 text-sm">Quantity</label>
+              <input
+                type="number"
+                step="0.001"
+                value={quantity}
+                onChange={(e) => setQuantity(e.target.value)}
+                className="w-full bg-slate-700 text-white px-3 py-2 rounded-lg mt-1"
+              />
+            </div>
+
+            {tradeType === "futures" && (
+              <div>
+                <label className="text-slate-400 text-sm">Leverage: {leverage}x</label>
+                <input
+                  type="range"
+                  min="1"
+                  max="125"
+                  value={leverage}
+                  onChange={(e) => setLeverage(parseInt(e.target.value))}
+                  className="w-full mt-1"
+                />
+              </div>
+            )}
+
+            <div className="bg-slate-700/50 rounded-lg p-3">
+              <div className="flex justify-between text-sm">
+                <span className="text-slate-400">Price:</span>
+                <span className="text-white">${currentPrice.toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between text-sm">
+                <span className="text-slate-400">Value:</span>
+                <span className="text-white">${(currentPrice * parseFloat(quantity || 0)).toFixed(2)}</span>
+              </div>
+              {tradeType === "futures" && (
+                <div className="flex justify-between text-sm">
+                  <span className="text-slate-400">Margin:</span>
+                  <span className="text-yellow-400">${((currentPrice * parseFloat(quantity || 0)) / leverage).toFixed(2)}</span>
+                </div>
+              )}
+            </div>
+
+            <button
+              onClick={executeTrade}
+              disabled={loading || !apiKeys[selectedExchange]}
+              className={`w-full py-3 rounded-lg font-medium transition-colors ${
+                direction === "BUY" 
+                  ? "bg-green-600 hover:bg-green-700" 
+                  : "bg-red-600 hover:bg-red-700"
+              } text-white disabled:opacity-50`}
+            >
+              {loading ? "Executing..." : `${direction} ${selectedPair}`}
+            </button>
+
+            {!apiKeys[selectedExchange] && (
+              <p className="text-yellow-400 text-xs text-center">⚠️ Configure API keys to trade</p>
+            )}
+          </div>
+        </div>
+
+        {/* SMC Signals */}
+        <div className="bg-slate-800 rounded-xl p-4 border border-slate-700">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-lg font-medium text-white">SMC Signals</h2>
+            <button onClick={loadSignals} className="text-blue-400 text-sm hover:text-blue-300">
+              Refresh
+            </button>
+          </div>
+          <div className="space-y-2 max-h-80 overflow-y-auto">
+            {signals.length === 0 ? (
+              <p className="text-slate-400 text-sm text-center py-4">No signals available</p>
+            ) : (
+              signals.map((signal, idx) => (
+                <div 
+                  key={signal.id || idx}
+                  onClick={() => {
+                    setSelectedPair(signal.symbol);
+                    setDirection(signal.direction);
+                  }}
+                  className="bg-slate-700/50 p-3 rounded-lg cursor-pointer hover:bg-slate-700"
+                >
+                  <div className="flex justify-between items-center">
+                    <span className="text-white font-medium">{signal.symbol}</span>
+                    <span className={`px-2 py-0.5 rounded text-xs ${
+                      signal.direction === "BUY" ? "bg-green-500/20 text-green-400" : "bg-red-500/20 text-red-400"
+                    }`}>
+                      {signal.direction}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-xs mt-1">
+                    <span className="text-slate-400">${signal.price?.toLocaleString()}</span>
+                    <span className={`${signal.ai_score >= 70 ? 'text-green-400' : 'text-yellow-400'}`}>
+                      AI: {signal.ai_score}%
+                    </span>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
+        {/* Trade History */}
+        <div className="bg-slate-800 rounded-xl p-4 border border-slate-700">
+          <h2 className="text-lg font-medium text-white mb-4">Recent Trades</h2>
+          <div className="space-y-2 max-h-80 overflow-y-auto">
+            {trades.length === 0 ? (
+              <p className="text-slate-400 text-sm text-center py-4">No trades yet</p>
+            ) : (
+              trades.slice(0, 10).map((trade, idx) => (
+                <div key={trade.id || idx} className="bg-slate-700/50 p-3 rounded-lg">
+                  <div className="flex justify-between items-center">
+                    <span className="text-white font-medium">{trade.symbol}</span>
+                    <span className={`px-2 py-0.5 rounded text-xs ${
+                      trade.direction === "BUY" ? "bg-green-500/20 text-green-400" : "bg-red-500/20 text-red-400"
+                    }`}>
+                      {trade.direction}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-xs mt-1 text-slate-400">
+                    <span>{trade.exchange} • {trade.trade_type}</span>
+                    <span>{trade.quantity}</span>
+                  </div>
+                  {trade.testnet && (
+                    <span className="text-xs text-yellow-400">TESTNET</span>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* API Keys Modal */}
+      {showKeyModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <div className="bg-slate-800 rounded-xl p-6 w-full max-w-md border border-slate-700">
+            <h2 className="text-xl font-bold text-white mb-4">
+              {selectedExchange.toUpperCase()} API Keys
+            </h2>
+            <div className="space-y-4">
+              <div>
+                <label className="text-slate-400 text-sm">API Key</label>
+                <input
+                  type="text"
+                  value={newApiKey}
+                  onChange={(e) => setNewApiKey(e.target.value)}
+                  placeholder="Enter API Key"
+                  className="w-full bg-slate-700 text-white px-3 py-2 rounded-lg mt-1"
+                />
+              </div>
+              <div>
+                <label className="text-slate-400 text-sm">API Secret</label>
+                <input
+                  type="password"
+                  value={newApiSecret}
+                  onChange={(e) => setNewApiSecret(e.target.value)}
+                  placeholder="Enter API Secret"
+                  className="w-full bg-slate-700 text-white px-3 py-2 rounded-lg mt-1"
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  id="testnet"
+                  checked={testnet}
+                  onChange={(e) => setTestnet(e.target.checked)}
+                  className="rounded"
+                />
+                <label htmlFor="testnet" className="text-slate-400 text-sm">
+                  Use Testnet (Paper Trading)
+                </label>
+              </div>
+              <div className="bg-slate-700/50 rounded-lg p-3 text-xs text-slate-400">
+                <p className="font-medium text-yellow-400 mb-1">⚠️ Security Note:</p>
+                <p>Only use API keys with trading permissions. Never share your secret key.</p>
+                <p className="mt-1">Get keys from: 
+                  <a href="https://www.binance.com/en/my/settings/api-management" target="_blank" rel="noreferrer" className="text-blue-400 ml-1">Binance</a> |
+                  <a href="https://www.bybit.com/app/user/api-management" target="_blank" rel="noreferrer" className="text-blue-400 ml-1">Bybit</a>
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setShowKeyModal(false)}
+                  className="flex-1 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-lg"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={saveApiKeys}
+                  disabled={loading}
+                  className="flex-1 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg"
+                >
+                  {loading ? "Saving..." : "Save Keys"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
 // Pool Trading Page
 const PoolTradingPage = ({ store }) => {
   const [poolStats, setPoolStats] = useState(null);
