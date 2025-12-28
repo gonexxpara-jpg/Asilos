@@ -200,6 +200,7 @@ const Sidebar = ({ activeTab, setActiveTab, sidebarOpen, setSidebarOpen, botActi
     { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
     { id: "bot", label: "Auto Bot", icon: Bot, highlight: botActive },
     { id: "pool", label: "Pool Trading", icon: PiggyBank },
+    { id: "crypto", label: "Crypto Trading", icon: TrendingUp },
     { id: "signals", label: "Signals", icon: Zap },
     { id: "trades", label: "Trades", icon: Target },
     { id: "copytrade", label: "Copy Trade", icon: Copy },
