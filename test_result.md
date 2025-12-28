@@ -1,6 +1,18 @@
 # Test Results for Dealpha Trading Platform
 
 backend:
+  - task: "Pool Trading Monthly Profit Targets API"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ Pool Trading Monthly Profit Targets feature fully working. GET /api/pool/settings returns monthly percentages and calculated_daily_targets. GET /api/pool/yearly-overview returns all 12 months with target_percent and total_yearly_target (245.0%). GET /api/pool/monthly-calendar?month=12 returns 31 daily_targets, 5 weekly_totals, and today_target with proper sum validation. PUT /api/admin/pool/monthly-targets successfully updates settings and recalculates daily targets. AI calculation properly implements SMC institutional patterns (higher mid-week), volatility factor (31 unique targets), and weekend reduction."
+
   - task: "Crypto SMC Signals API"
     implemented: true
     working: true
