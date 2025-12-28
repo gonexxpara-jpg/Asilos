@@ -10,7 +10,7 @@ import sys
 from typing import Dict, Any, Optional
 
 # Base URL from frontend/.env
-BASE_URL = "https://smartmoney-trade-1.preview.emergentagent.com/api"
+BASE_URL = "https://smartmoney-trader-9.preview.emergentagent.com/api"
 
 # Test credentials
 ADMIN_EMAIL = "admin@dealpha.com"
