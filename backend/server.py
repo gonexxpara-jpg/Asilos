@@ -48,16 +48,18 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 # ============ AUTHENTICATION CONFIG ============
-SECRET_KEY = os.environ.get("JWT_SECRET", "dealpha-secret-key-2024")
+SECRET_KEY = os.environ.get("JWT_SECRET")
+if not SECRET_KEY:
+    raise ValueError("JWT_SECRET environment variable must be set")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_HOURS = 24
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 security = HTTPBearer(auto_error=False)
 
-# Admin credentials (in production, store securely)
-ADMIN_EMAIL = "admin@dealpha.com"
-ADMIN_PASSWORD = "Dealpha@2024"
+# Admin credentials from environment variables
+ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "admin@dealpha.com")
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "Dealpha@2024")
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     return pwd_context.verify(plain_password, hashed_password)
