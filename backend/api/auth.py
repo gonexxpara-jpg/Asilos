@@ -5,16 +5,56 @@ Handles all authentication-related operations:
 - Login/logout
 - JWT token management
 - Password management
+
+Flow: Client → API → Auth → Core Domain → Execution → Finance
 """
 import os
 import logging
+import time
 from typing import Dict, Optional
 from datetime import datetime, timezone, timedelta
 from passlib.context import CryptContext
-from jose import JWTError, jwt
+import jwt as pyjwt
 import uuid
 
 logger = logging.getLogger(__name__)
+
+# Simple token generation
+SECRET = "ULTRA_SECURE_SECRET"
+
+def generate_token(user_id, role, device_id):
+    """Generate JWT token with user info.
+    
+    Args:
+        user_id: User ID
+        role: User role (user/admin)
+        device_id: Device identifier
+        
+    Returns:
+        JWT token string
+    """
+    return pyjwt.encode({
+        "uid": user_id,
+        "role": role,
+        "device": device_id,
+        "iat": time.time(),
+        "exp": time.time() + 3600
+    }, SECRET, algorithm="HS256")
+
+
+def verify_token(token):
+    """Verify JWT token.
+    
+    Args:
+        token: JWT token string
+        
+    Returns:
+        Decoded payload or None if invalid
+    """
+    try:
+        return pyjwt.decode(token, SECRET, algorithms=["HS256"])
+    except:
+        return None
 
 
 class AuthHandler:
