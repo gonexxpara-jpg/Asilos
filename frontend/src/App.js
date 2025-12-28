@@ -2977,6 +2977,8 @@ function App() {
         return <RankingsPage store={store} />;
       case "pool":
         return <PoolTradingPage store={store} />;
+      case "crypto":
+        return <CryptoTradingPage store={store} />;
       case "referrals":
         return <ReferralsPage store={store} />;
       case "licenses":
