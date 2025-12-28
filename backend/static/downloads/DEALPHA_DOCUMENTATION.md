@@ -1,17 +1,20 @@
-# DEALPHA TRADING PLATFORM - COMPLETE DOCUMENTATION v4.0
+# DEALPHA TRADING PLATFORM - COMPLETE DOCUMENTATION v5.0
 
 ## TABLE OF CONTENTS
 1. Project Overview
 2. Architecture & Modules
 3. Features Summary
-4. Local Installation Guide
-5. AWS Deployment Guide
-6. Shared Hosting Guide
-7. MT5 Integration Guide
-8. Crypto Exchange Integration (NEW)
-9. API Reference
-10. Database Schema
-11. Troubleshooting
+4. NEW: Monthly Profit Targets with AI Distribution
+5. NEW: Crypto Auto-Trading with Full SMC
+6. NEW: Site Settings & Win Rate Tracking
+7. Local Installation Guide
+8. AWS Deployment Guide
+9. Shared Hosting Guide
+10. MT5 Integration Guide
+11. Crypto Exchange Integration
+12. API Reference
+13. Database Schema
+14. Troubleshooting
 
 ---
 
@@ -19,12 +22,15 @@
 
 Dealpha is an AI-powered Smart Money Concepts (SMC) trading platform featuring:
 - **Forex Trading**: MT5 integration with SMC analysis
-- **Crypto Trading**: Binance & Bybit spot/futures (NEW)
-- **Pool Trading**: Daily percentage returns
+- **Crypto Trading**: Binance & Bybit spot/futures with auto-trading
+- **Pool Trading**: Monthly profit targets with AI daily distribution (NEW)
+- **SMC Engine**: Full BOS, OB, FVG, CRT, TBS analysis
 - Multi-level referral system (10 levels)
 - Ranking & rewards system (5 tiers)
 - Real-time signal observer (300 slots)
 - Live P&L tracking with simulated price movement
+- Win rate tracking (individual + overall site)
+- Site settings (SEO, branding, feature toggles)
 
 ---
 
@@ -38,6 +44,9 @@ Client → API → Auth → Core Domain → Execution → Finance
                     │             │             │
                    MT5        Binance        Bybit
                  (Forex)      (Crypto)      (Crypto)
+                              ↓
+                      Crypto Auto-Trader
+                    (SMC + Money Management)
 ```
 
 ### Backend Modules
@@ -47,10 +56,10 @@ Client → API → Auth → Core Domain → Execution → Finance
 ├── server.py                 # Main FastAPI application
 ├── core/                     # Trading Logic
 │   ├── smc_engine.py        # SMC Scanner & Analysis
-│   ├── crt_engine.py        # CRT Detection (crt_ok)
-│   ├── tbs_engine.py        # Time-Based Structure (tbs_ok)
-│   ├── ai_engine.py         # AI Scoring (quick_score)
-│   ├── risk_engine.py       # Risk Management (rr_ok)
+│   ├── crt_engine.py        # CRT Detection
+│   ├── tbs_engine.py        # Time-Based Structure
+│   ├── ai_engine.py         # AI Scoring
+│   ├── risk_engine.py       # Risk Management
 │   ├── killzone.py          # Kill Zone Detection
 │   ├── decision_engine.py   # 7-Rule Trade Approval
 │   └── guard.py             # CoreGuard Security
@@ -61,26 +70,22 @@ Client → API → Auth → Core Domain → Execution → Finance
 │   └── mtf_builder.py       # Multi-Timeframe Builder
 ├── execution/                # Trade Execution
 │   ├── mt5_executor.py      # MT5 Integration (Forex)
-│   ├── binance_executor.py  # Binance Spot & Futures (NEW)
-│   ├── bybit_executor.py    # Bybit Spot & Perpetuals (NEW)
-│   ├── crypto_router.py     # Crypto Trade Router (NEW)
+│   ├── binance_executor.py  # Binance Spot & Futures
+│   ├── bybit_executor.py    # Bybit Spot & Perpetuals
+│   ├── crypto_router.py     # Crypto Trade Router
+│   ├── crypto_auto_trader.py # Auto-Trading with SMC (NEW)
 │   ├── pool_executor.py     # Pool Trading
 │   ├── trade_router.py      # Trade Router
 │   └── profit_guard.py      # Profit Protection
 ├── finance/                  # Financial Operations
 │   ├── wallets.py           # Wallet Class
-│   ├── withdrawals.py       # Withdrawal (can_withdraw)
+│   ├── withdrawals.py       # Withdrawal Logic
 │   ├── pool_rules.py        # DailyPoolRules
 │   └── reports.py           # Report Generator
-├── infrastructure/           # Infrastructure
-│   ├── redis_cache.py       # Redis Cache (set_mtf, get_mtf)
-│   ├── kafka_bus.py         # Kafka (publish)
-│   ├── audit.py             # Audit & Trade Pipeline
-│   └── locks.py             # Distributed Locks
-└── api/                      # API Layer
-    ├── auth.py              # JWT Auth (generate_token, verify_token)
-    ├── gateway.py           # API Gateway
-    └── rate_limit.py        # Rate Limiting
+└── infrastructure/           # Infrastructure
+    ├── redis_cache.py       # Redis Cache
+    ├── kafka_bus.py         # Kafka Events
+    └── audit.py             # Audit Trail
 ```
 
 ---
@@ -94,461 +99,572 @@ Client → API → Auth → Core Domain → Execution → Finance
 | Forex | MT5 | Live/Demo | Traditional forex with SMC signals |
 | Crypto Spot | Binance/Bybit | Live/Testnet | Buy/sell actual crypto |
 | Crypto Futures | Binance/Bybit | Live/Testnet | Leverage trading (1x-125x) |
-| Pool Trading | Internal | Simulated | Daily % returns on pooled capital |
+| Crypto Auto-Trade | Binance/Bybit | Auto | SMC signals auto-executed (NEW) |
+| Pool Trading | Internal | Managed | Monthly % targets with AI daily distribution |
 
-### Supported Crypto Pairs
+### Supported Crypto Pairs (30+)
 ```
-BTCUSDT, ETHUSDT, BNBUSDT, XRPUSDT, ADAUSDT,
-SOLUSDT, DOGEUSDT, DOTUSDT, MATICUSDT, LTCUSDT
-```
-
-### Core Trading Functions
-
-```python
-# SMC Analysis
-from core import SMCScanner, crt_ok, tbs_ok, killzone, quick_score, rr_ok
-
-crt_ok(candles)      # CRT pattern detection
-tbs_ok(15)           # Time-based structure (15+ min)
-killzone(8)          # London session check
-killzone(14)         # NY session check
-quick_score({...})   # AI score 0-100
-rr_ok(1.0, 0.9, 1.4) # Risk-reward >= 3
-
-# Crypto Execution
-from execution import execute_binance, execute_bybit, crypto_router
-
-execute_binance(signal, api_key, api_secret, mode="spot")
-execute_bybit(signal, api_key, api_secret, mode="perpetual")
-crypto_router(signal, "binance", api_key, api_secret, "futures")
+BTC, ETH, BNB, XRP, ADA, SOL, DOGE, DOT, MATIC, LTC,
+SHIB, TRX, AVAX, LINK, ATOM, XLM, XMR, ETC, BCH, APT,
+UNI, AAVE, MKR, COMP, SUSHI, ARB, OP, PEPE, FLOKI, BONK
 ```
 
 ---
 
-## 4. LOCAL INSTALLATION GUIDE
+## 4. NEW: MONTHLY PROFIT TARGETS WITH AI DISTRIBUTION
+
+### Overview
+Admin sets monthly profit percentage targets (January-December). The AI automatically calculates variable daily percentages based on:
+- SMC institutional trading patterns
+- Day-of-week multipliers
+- Weekend reduction factor
+- Volatility factor for natural variation
+
+### How It Works
+
+1. **Admin Sets Monthly Target**: e.g., January = 20%
+2. **AI Calculates Daily Distribution**:
+
+| Day | Multiplier | Reason |
+|-----|------------|--------|
+| Monday | 0.9x | Market finding direction |
+| Tuesday | 1.15x | High institutional activity |
+| Wednesday | 1.2x | Peak trading activity |
+| Thursday | 1.1x | Still active |
+| Friday | 0.95x | Reduced ahead of weekend |
+| Saturday | 0.5x | Low activity |
+| Sunday | 0.4x | Minimal activity |
+
+3. **Daily Targets Sum to Monthly**: All daily percentages add up to the monthly target
+
+### Admin Configuration
+
+```
+Navigate to: Admin Panel → Pool Settings → Monthly Targets
+
+- Set % for each month (Jan-Dec)
+- Adjust Volatility Factor (0-100%)
+- Adjust Weekend Reduction (0-100%)
+- View Daily Calendar with AI-calculated targets
+- View Weekly Breakdown
+```
+
+### API Endpoints
+
+```
+GET  /api/pool/settings              # Get settings with calculated targets
+GET  /api/pool/yearly-overview       # Get 12-month overview
+GET  /api/pool/monthly-calendar?month=X  # Get daily breakdown
+PUT  /api/admin/pool/monthly-targets # Update monthly percentages
+```
+
+---
+
+## 5. NEW: CRYPTO AUTO-TRADING WITH FULL SMC
+
+### Overview
+The Crypto Auto-Trader scans all crypto pairs, applies full SMC analysis, and automatically executes trades when signals meet the AI score threshold.
+
+### SMC Analysis Applied
+- **BOS (Break of Structure)**: Detects structure changes
+- **Order Blocks (OB)**: Identifies institutional entry zones
+- **Fair Value Gaps (FVG)**: Finds imbalance zones
+- **Liquidity Zones**: Detects stop-hunt areas
+- **CRT Displacement**: Candle Range Theory confirmation
+- **TBS Confirmation**: Time-Based Structure validation
+
+### Money Management Rules
+```
+- Max Risk Per Trade: 1-5% (configurable)
+- Max Open Positions: 1-20 (configurable)
+- Max Daily Drawdown: 1-10% (configurable)
+- Min Risk:Reward Ratio: 1:1 to 5:1 (configurable)
+- Position Sizing: Auto-calculated from risk parameters
+```
+
+### How to Use
+
+1. **Navigate to**: Crypto Trading page
+2. **Configure API Keys**: Add Binance/Bybit API keys
+3. **Set Auto-Trade Settings**: AI threshold, risk per trade, max positions
+4. **Enable Auto-Trading**: Click "Auto OFF" to turn ON
+5. **Scan Markets**: Click "Scan All Markets" to analyze
+6. **Review Signals**: See BOS, OB, FVG, CRT, TBS confirmations
+7. **Execute**: Auto-execute or manual execute valid signals
+
+### API Endpoints
+
+```
+GET  /api/crypto/signals                    # Get SMC signals
+GET  /api/crypto/auto-trader/status         # Get auto-trader status
+POST /api/crypto/auto-trader/start          # Start auto-trading
+POST /api/crypto/auto-trader/stop           # Stop auto-trading
+POST /api/crypto/auto-trader/scan           # Scan all markets
+POST /api/crypto/auto-trader/execute/{id}   # Execute specific signal
+POST /api/crypto/auto-trader/execute-all    # Execute all valid signals
+GET  /api/crypto/auto-trader/settings       # Get settings
+PUT  /api/crypto/auto-trader/settings       # Update settings
+```
+
+---
+
+## 6. NEW: SITE SETTINGS & WIN RATE TRACKING
+
+### Site Settings
+Admin can configure:
+- **Basic Info**: Site name, tagline, description, contact email
+- **SEO**: Meta title, description, keywords, OG image
+- **Social Links**: Twitter, Telegram, Discord, YouTube
+- **Analytics**: Google Analytics ID, Facebook Pixel ID
+- **Features**: Enable/disable registration, referrals, pool, crypto, copy trading
+- **Maintenance Mode**: Show maintenance page with custom message
+- **Legal**: Terms URL, Privacy URL, Risk Disclaimer
+
+### Win Rate Tracking
+
+**Individual User Win Rate**:
+- Total trades, winning/losing trades
+- Win rate percentage
+- Total profit/loss
+- Best/worst trade
+- Average win/loss
+- Profit factor
+
+**Overall Site Win Rate**:
+- Platform-wide statistics
+- Total unique traders
+- Net platform P&L
+- Average trade size
+
+### API Endpoints
+
+```
+GET  /api/site/settings                # Public site settings
+GET  /api/admin/site/settings          # All site settings (admin)
+PUT  /api/admin/site/settings          # Update site settings
+GET  /api/user/win-rate/{user_id}      # Individual win rate
+GET  /api/stats/overall-win-rate       # Site-wide win rate
+```
+
+---
+
+## 7. LOCAL INSTALLATION GUIDE
 
 ### Prerequisites
-- Python 3.11+
+- Python 3.9+
 - Node.js 18+
 - MongoDB 6+
-- Redis (optional)
+- Git
 
-### Backend Setup
+### Steps
+
 ```bash
+# Clone repository
+git clone https://github.com/yourusername/dealpha.git
+cd dealpha
+
+# Backend setup
 cd backend
 python -m venv venv
 source venv/bin/activate  # Windows: venv\Scripts\activate
 pip install -r requirements.txt
 
-# Configure .env
+# Create .env file
+cat > .env << EOF
 MONGO_URL=mongodb://localhost:27017
 DB_NAME=dealpha
-JWT_SECRET=your-secret-key
-ADMIN_EMAIL=admin@dealpha.com
-ADMIN_PASSWORD=Dealpha@2024
+JWT_SECRET=your-secret-key-change-this
+EOF
 
-# Start
+# Start backend
 uvicorn server:app --host 0.0.0.0 --port 8001 --reload
+
+# Frontend setup (new terminal)
+cd ../frontend
+yarn install
+
+# Create .env file
+echo "REACT_APP_BACKEND_URL=http://localhost:8001" > .env
+
+# Start frontend
+yarn start
 ```
 
-### Frontend Setup
-```bash
-cd frontend
-yarn install
-echo "REACT_APP_BACKEND_URL=http://localhost:8001" > .env
-yarn start
+### Default Admin Account
+```
+Email: admin@dealpha.com
+Password: Dealpha@2024
 ```
 
 ---
 
-## 5. AWS DEPLOYMENT GUIDE
+## 8. AWS DEPLOYMENT GUIDE
 
-### EC2 Setup (Ubuntu 22.04)
+### EC2 Setup
 
 ```bash
-# Install dependencies
+# Launch Ubuntu 22.04 instance (t3.medium recommended)
+# Security groups: 22 (SSH), 80 (HTTP), 443 (HTTPS), 8001 (API)
+
+# SSH into instance
+ssh -i your-key.pem ubuntu@your-ec2-ip
+
+# Update system
 sudo apt update && sudo apt upgrade -y
-curl -fsSL https://deb.nodesource.com/setup_18.x | sudo -E bash -
-sudo apt install -y nodejs python3.11 python3.11-venv nginx
 
-# MongoDB
-wget -qO - https://www.mongodb.org/static/pgp/server-7.0.asc | sudo apt-key add -
-echo "deb [ arch=amd64,arm64 ] https://repo.mongodb.org/apt/ubuntu jammy/mongodb-org/7.0 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb-org-7.0.list
-sudo apt update && sudo apt install -y mongodb-org
-sudo systemctl start mongod && sudo systemctl enable mongod
+# Install dependencies
+sudo apt install -y python3-pip python3-venv nodejs npm nginx certbot python3-certbot-nginx
 
-# Deploy code
-sudo mkdir -p /var/www/dealpha
-cd /var/www/dealpha
-# Upload via SCP or Git
+# Install MongoDB
+wget -qO - https://www.mongodb.org/static/pgp/server-6.0.asc | sudo apt-key add -
+echo "deb [ arch=amd64,arm64 ] https://repo.mongodb.org/apt/ubuntu jammy/mongodb-org/6.0 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb-org-6.0.list
+sudo apt update
+sudo apt install -y mongodb-org
+sudo systemctl start mongod
+sudo systemctl enable mongod
+
+# Clone and setup application
+git clone https://github.com/yourusername/dealpha.git
+cd dealpha
 
 # Backend
 cd backend
-python3.11 -m venv venv
+python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
 
 # Frontend
 cd ../frontend
-npm install && npm run build
+npm install -g yarn
+yarn install
+yarn build
+
+# Configure Nginx
+sudo nano /etc/nginx/sites-available/dealpha
 ```
 
 ### Nginx Configuration
+
 ```nginx
 server {
     listen 80;
-    server_name your-domain.com;
+    server_name yourdomain.com;
 
     location / {
-        root /var/www/dealpha/frontend/build;
+        root /home/ubuntu/dealpha/frontend/build;
         try_files $uri /index.html;
     }
 
     location /api {
         proxy_pass http://127.0.0.1:8001;
-        proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
     }
 }
 ```
 
-### Systemd Service
-```ini
-[Unit]
-Description=Dealpha Backend
-After=network.target mongod.service
+### Enable HTTPS
 
-[Service]
-User=ubuntu
-WorkingDirectory=/var/www/dealpha/backend
-Environment="PATH=/var/www/dealpha/backend/venv/bin"
-ExecStart=/var/www/dealpha/backend/venv/bin/uvicorn server:app --host 127.0.0.1 --port 8001
-Restart=always
-
-[Install]
-WantedBy=multi-user.target
-```
-
-### SSL Certificate
 ```bash
-sudo apt install -y certbot python3-certbot-nginx
-sudo certbot --nginx -d your-domain.com
+sudo certbot --nginx -d yourdomain.com
+```
+
+### Process Management with PM2
+
+```bash
+npm install -g pm2
+
+# Start backend
+pm2 start "python -m uvicorn server:app --host 0.0.0.0 --port 8001" --name dealpha-backend
+
+# Save and enable startup
+pm2 save
+pm2 startup
 ```
 
 ---
 
-## 6. SHARED HOSTING GUIDE
+## 9. SHARED HOSTING GUIDE
 
-### cPanel Setup
-1. Create Python App (3.11)
-2. Upload backend/ to app root
-3. Set startup file: server.py, entry point: app
-4. Install: `pip install -r requirements.txt`
-5. Upload frontend/build/ to public_html
+For shared hosting (cPanel, Hostinger, etc.):
 
-### .htaccess
-```apache
-RewriteEngine On
-RewriteCond %{REQUEST_URI} ^/api
-RewriteRule ^api/(.*)$ http://localhost:8001/api/$1 [P,L]
-RewriteCond %{REQUEST_FILENAME} !-f
-RewriteRule ^ index.html [L]
-```
+### Requirements
+- Python 3.9+ support
+- Node.js support
+- MongoDB Atlas (cloud database)
+
+### Steps
+
+1. **Create MongoDB Atlas Account**:
+   - Go to mongodb.com/atlas
+   - Create free cluster
+   - Get connection string
+
+2. **Upload Backend**:
+   - Upload backend/ folder via FTP
+   - Configure Python app in cPanel
+   - Set environment variables
+
+3. **Upload Frontend**:
+   - Build locally: `yarn build`
+   - Upload build/ folder to public_html
+
+4. **Configure Domain**:
+   - Point domain to hosting
+   - Configure SSL certificate
 
 ---
 
-## 7. MT5 INTEGRATION GUIDE
+## 10. MT5 INTEGRATION GUIDE
 
-### Windows VPS Bridge (Recommended)
+### Prerequisites
+- MetaTrader 5 Terminal installed
+- MT5 Account (demo or live)
+- VPS for 24/7 operation (recommended)
 
-MT5 only runs on Windows. Setup:
+### MT5 Bridge Setup
 
-1. **Rent Windows VPS** ($10-20/month)
-2. **Install MT5** with broker account
-3. **Run bridge script:**
+1. **Install MT5 Python Package**:
+```bash
+pip install MetaTrader5
+```
 
+2. **Configure MT5 Connection**:
 ```python
-import MetaTrader5 as mt5
-import requests
-import time
-
-API_URL = "https://your-dealpha-domain.com/api"
-
-def connect_mt5():
-    if not mt5.initialize():
-        return False
-    return True
-
-def execute_signal(signal):
-    tick = mt5.symbol_info_tick(signal['symbol'])
-    price = tick.ask if signal['direction'] == 'BUY' else tick.bid
-    
-    request = {
-        "action": mt5.TRADE_ACTION_DEAL,
-        "symbol": signal['symbol'],
-        "volume": signal.get('lot', 0.01),
-        "type": mt5.ORDER_TYPE_BUY if signal['direction'] == 'BUY' else mt5.ORDER_TYPE_SELL,
-        "price": price,
-        "sl": signal.get('stop_loss', 0),
-        "tp": signal.get('take_profit', 0),
-        "magic": 234000,
-        "comment": "Dealpha Bot",
-    }
-    return mt5.order_send(request)
-
-def poll_signals():
-    while True:
-        res = requests.get(f"{API_URL}/signals/pending")
-        for signal in res.json().get('signals', []):
-            if signal.get('approved'):
-                execute_signal(signal)
-        time.sleep(5)
-
-if __name__ == "__main__":
-    if connect_mt5():
-        poll_signals()
+# In your server configuration
+MT5_LOGIN = 12345678
+MT5_PASSWORD = "your-password"
+MT5_SERVER = "ICMarkets-Demo"
 ```
 
-### MetaAPI Cloud (Alternative)
-1. Sign up at https://metaapi.cloud
-2. Connect MT5 account
-3. Use their SDK in backend
+3. **Run MT5 Bridge**:
+```bash
+# The bridge must run on Windows with MT5 installed
+python mt5_bridge.py
+```
+
+### Important Notes
+- MT5 Python library only works on Windows
+- Keep MT5 terminal running for live trading
+- Use VPS for reliable operation
 
 ---
 
-## 8. CRYPTO EXCHANGE INTEGRATION (NEW)
+## 11. CRYPTO EXCHANGE INTEGRATION
 
-### User Setup
+### Binance Setup
 
-1. **Go to Crypto Trading page**
-2. **Select Exchange** (Binance or Bybit)
-3. **Click "Add API Keys"**
-4. **Enter API Key & Secret** from exchange
-5. **Enable Testnet** for paper trading
-6. **Save Keys**
+1. **Create API Key**:
+   - Log into Binance
+   - Go to API Management
+   - Create new key with trading permissions
+   - Enable IP whitelist (recommended)
 
-### Getting API Keys
+2. **Configure in App**:
+   - Navigate to Crypto Trading
+   - Click "Add API Keys"
+   - Enter API Key and Secret
+   - Select Testnet for paper trading
 
-**Binance:**
-1. Go to https://www.binance.com/en/my/settings/api-management
-2. Create new API key
-3. Enable Spot/Futures trading permissions
-4. Whitelist IP (recommended)
+### Bybit Setup
 
-**Bybit:**
-1. Go to https://www.bybit.com/app/user/api-management
-2. Create new API key
-3. Select permissions (Trade, Wallet)
-4. Copy key and secret
+1. **Create API Key**:
+   - Log into Bybit
+   - Go to API Management
+   - Create new key with trade permissions
 
-### Trading Modes
+2. **Configure in App**:
+   - Navigate to Crypto Trading
+   - Select Bybit exchange
+   - Enter API Key and Secret
 
-| Mode | Binance | Bybit | Description |
-|------|---------|-------|-------------|
-| Spot | ✅ | ✅ | Direct buy/sell |
-| Futures | ✅ (1-125x) | ✅ Perpetuals | Leverage trading |
-| Testnet | ✅ | ✅ | Paper trading (safe) |
-
-### API Endpoints
-
-```
-GET  /api/crypto/pairs              # List supported pairs
-GET  /api/crypto/prices             # Get all prices
-GET  /api/crypto/price/{symbol}     # Get single price
-POST /api/crypto/save-keys          # Save user API keys
-GET  /api/crypto/keys/{user_id}     # Get user's exchanges
-POST /api/crypto/trade/{user_id}    # Execute trade
-GET  /api/crypto/trades/{user_id}   # Trade history
-GET  /api/crypto/signals            # SMC signals for crypto
-```
-
-### Code Examples
-
-```python
-from execution import BinanceExecutor, BybitExecutor, crypto_router
-
-# Binance Spot Trade
-binance = BinanceExecutor(api_key, api_secret, testnet=True)
-result = binance.spot_order("BTCUSDT", "BUY", 0.001)
-
-# Bybit Futures Trade
-bybit = BybitExecutor(api_key, api_secret, testnet=True)
-result = bybit.perpetual_order("ETHUSDT", "SELL", 0.01, leverage=10)
-
-# Using Router
-signal = {"symbol": "BTCUSDT", "direction": "BUY", "quantity": 0.001}
-result = crypto_router(signal, "binance", api_key, api_secret, "spot")
-```
+### Security Notes
+- Never share API secrets
+- Use IP whitelist
+- Enable 2FA on exchange accounts
+- Start with testnet/paper trading
 
 ---
 
-## 9. API REFERENCE
+## 12. API REFERENCE
 
 ### Authentication
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| /api/auth/signup | POST | Register |
-| /api/auth/login | POST | Login |
-| /api/auth/me | GET | Current user |
+```
+POST /api/auth/signup     - Register new user
+POST /api/auth/login      - Login and get JWT token
+GET  /api/auth/me         - Get current user
+```
 
-### Trading Bot (Forex)
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| /api/bot/status | GET | Bot status |
-| /api/bot/start | POST | Start bot |
-| /api/bot/stop | POST | Stop bot |
-| /api/bot/scan-now | POST | Manual scan |
-
-### Crypto Trading (NEW)
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| /api/crypto/pairs | GET | List pairs |
-| /api/crypto/prices | GET | All prices |
-| /api/crypto/save-keys | POST | Save API keys |
-| /api/crypto/trade/{user_id} | POST | Execute trade |
-| /api/crypto/trades/{user_id} | GET | Trade history |
+### Trading
+```
+GET  /api/signals         - Get trading signals
+POST /api/trades          - Create new trade
+GET  /api/trades/{id}     - Get trade details
+```
 
 ### Pool Trading
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| /api/pool/settings | GET | Pool config |
-| /api/pool/invest | POST | Invest |
-| /api/pool/withdraw/{id} | POST | Withdraw |
+```
+GET  /api/pool/settings              - Get pool settings
+GET  /api/pool/stats                 - Get pool statistics
+GET  /api/pool/yearly-overview       - Get yearly targets
+GET  /api/pool/monthly-calendar      - Get daily breakdown
+POST /api/pool/invest                - Invest in pool
+POST /api/pool/withdraw              - Withdraw from pool
+```
+
+### Crypto Trading
+```
+GET  /api/crypto/prices              - Get crypto prices
+GET  /api/crypto/signals             - Get SMC signals
+GET  /api/crypto/auto-trader/status  - Auto-trader status
+POST /api/crypto/auto-trader/start   - Start auto-trading
+POST /api/crypto/auto-trader/scan    - Scan markets
+```
 
 ### Admin
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| /api/admin/users | GET | List users |
-| /api/admin/pool-settings | PUT | Update pool |
-| /api/admin/downloads | GET | List downloads |
-
----
-
-## 10. DATABASE SCHEMA
-
-### users
-```json
-{
-  "id": "uuid",
-  "email": "string",
-  "password_hash": "string",
-  "balance": 0.0,
-  "profit": 0.0,
-  "is_admin": false,
-  "trade_mode": "live|pool"
-}
 ```
-
-### crypto_keys (NEW)
-```json
-{
-  "user_id": "uuid",
-  "exchange": "binance|bybit",
-  "api_key": "encrypted",
-  "api_secret": "encrypted",
-  "testnet": true,
-  "updated_at": "datetime"
-}
-```
-
-### crypto_trades (NEW)
-```json
-{
-  "id": "uuid",
-  "user_id": "uuid",
-  "exchange": "binance|bybit",
-  "symbol": "BTCUSDT",
-  "direction": "BUY|SELL",
-  "quantity": 0.001,
-  "trade_type": "spot|futures",
-  "leverage": 10,
-  "testnet": true,
-  "result": {},
-  "created_at": "datetime"
-}
-```
-
-### signals
-```json
-{
-  "id": "uuid",
-  "symbol": "EURUSD|BTCUSDT",
-  "direction": "BUY|SELL",
-  "entry": 1.08500,
-  "ai_score": 85,
-  "type": "forex|crypto"
-}
+GET  /api/admin/users                - List all users
+GET  /api/admin/site/settings        - Get site settings
+PUT  /api/admin/site/settings        - Update site settings
+PUT  /api/admin/pool/monthly-targets - Update monthly targets
 ```
 
 ---
 
-## 11. TROUBLESHOOTING
+## 13. DATABASE SCHEMA
 
-### Crypto Trading Issues
+### Collections
 
-**Binance API Restricted**
-- Error: "Service unavailable from restricted location"
-- Solution: Use VPN or deploy to allowed region
+```javascript
+// users
+{
+  id: String,
+  email: String,
+  username: String,
+  password_hash: String,
+  role: String,
+  balance: Number,
+  profit: Number,
+  reward: Number,
+  referral_code: String,
+  referred_by: String
+}
 
-**Invalid API Key**
-- Check key permissions (Trade enabled)
-- Verify IP whitelist settings
-- Try regenerating keys
+// site_settings
+{
+  id: "site_settings",
+  site_name: String,
+  site_tagline: String,
+  meta_title: String,
+  meta_description: String,
+  enable_registration: Boolean,
+  maintenance_mode: Boolean
+}
 
-**Insufficient Balance**
-- Check exchange balance
-- Verify correct asset (USDT for spot)
+// pool_settings
+{
+  id: "pool_settings",
+  january_percent: Number,
+  february_percent: Number,
+  // ... december_percent
+  volatility_factor: Number,
+  weekend_reduction: Number
+}
 
-### General Issues
+// trades
+{
+  id: String,
+  user_id: String,
+  symbol: String,
+  direction: String,
+  entry_price: Number,
+  stop_loss: Number,
+  take_profit: Number,
+  pnl: Number,
+  status: String
+}
 
-**Backend Won't Start**
-```bash
-tail -f /var/log/supervisor/backend.err.log
+// crypto_trades
+{
+  id: String,
+  user_id: String,
+  symbol: String,
+  exchange: String,
+  direction: String,
+  quantity: Number,
+  ai_score: Number,
+  confirmation: String,
+  auto_trade: Boolean
+}
 ```
 
-**MongoDB Connection**
+---
+
+## 14. TROUBLESHOOTING
+
+### Common Issues
+
+**Backend won't start**:
 ```bash
+# Check Python version
+python --version  # Should be 3.9+
+
+# Check dependencies
+pip install -r requirements.txt
+
+# Check MongoDB
 sudo systemctl status mongod
-mongosh --eval "db.adminCommand('ping')"
 ```
 
----
+**Frontend build fails**:
+```bash
+# Clear cache
+rm -rf node_modules
+yarn cache clean
+yarn install
+```
 
-## DEFAULT CREDENTIALS
+**API returns 401 Unauthorized**:
+- Check JWT token is valid
+- Verify token is included in Authorization header
 
-**Admin Login:**
-- Email: admin@dealpha.com
-- Password: Dealpha@2024
+**Crypto trading not executing**:
+- Verify API keys are correct
+- Check IP whitelist on exchange
+- Ensure sufficient balance
 
-**MT5 Demo:**
-- Server: MetaQuotes-Demo
-- Login: 5043997125
-- Password: 3vAxFc@p
+**Pool returns not calculating**:
+- Check pool is active (not paused)
+- Verify investments are past lock period
+- Run manual calculation via admin
 
 ---
 
 ## CHANGELOG
 
-### v4.0 (Current)
-- ✅ Binance integration (Spot & Futures)
-- ✅ Bybit integration (Spot & Perpetuals)
-- ✅ User API key management
-- ✅ Crypto SMC signals
-- ✅ Live P&L tracking for trades
-- ✅ 300-slot signal/trade observer
+### v5.0 (December 2024)
+- Monthly profit targets with AI daily distribution
+- Crypto auto-trading with full SMC analysis
+- Site settings (name, SEO, features)
+- Individual and overall win rate tracking
+- 30+ crypto pairs support
+- Strict money management rules
+
+### v4.0
+- Crypto trading (Binance/Bybit)
+- Live P&L tracking
+- 300-slot signal observer
 
 ### v3.0
-- Pool Trading system
-- Ranking & rewards
-- Admin downloads
-
-### v2.0
-- SMC trading bot
-- MT5 integration
-- Referral system
+- Pool trading
+- Ranking system
+- Copy trading
 
 ---
 
-**Version:** 4.0
-**Last Updated:** December 2024
+## SUPPORT
+
+For technical support:
+- Email: support@dealpha.com
+- Telegram: @dealpha_support
+- Documentation: docs.dealpha.com
