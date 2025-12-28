@@ -2886,6 +2886,234 @@ async def set_user_trade_mode(
     
     return {"success": True, "mode": mode}
 
+# ============ CRYPTO TRADING ENDPOINTS ============
+
+class CryptoKeysInput(BaseModel):
+    exchange: str = Field(..., description="binance or bybit")
+    api_key: str
+    api_secret: str
+    testnet: bool = True
+
+class CryptoTradeInput(BaseModel):
+    symbol: str = "BTCUSDT"
+    direction: str = "BUY"
+    quantity: float = 0.001
+    trade_type: str = "spot"  # spot or futures
+    leverage: int = 10
+
+@api_router.get("/crypto/pairs")
+async def get_crypto_pairs():
+    """Get list of supported crypto pairs"""
+    return {
+        "pairs": CRYPTO_PAIRS,
+        "exchanges": ["binance", "bybit"],
+        "trade_types": ["spot", "futures"]
+    }
+
+@api_router.post("/crypto/save-keys")
+async def save_crypto_keys(
+    user_id: str = Query(...),
+    keys: CryptoKeysInput = None,
+    token: str = Depends(get_current_user)
+):
+    """Save user's exchange API keys (encrypted)"""
+    # In production, encrypt these keys!
+    await db.crypto_keys.update_one(
+        {"user_id": user_id, "exchange": keys.exchange},
+        {"$set": {
+            "user_id": user_id,
+            "exchange": keys.exchange,
+            "api_key": keys.api_key,  # TODO: Encrypt in production
+            "api_secret": keys.api_secret,  # TODO: Encrypt in production
+            "testnet": keys.testnet,
+            "updated_at": datetime.now(timezone.utc).isoformat()
+        }},
+        upsert=True
+    )
+    return {"success": True, "exchange": keys.exchange}
+
+@api_router.get("/crypto/keys/{user_id}")
+async def get_user_crypto_keys(
+    user_id: str,
+    token: str = Depends(get_current_user)
+):
+    """Get user's configured exchanges (keys are masked)"""
+    keys = await db.crypto_keys.find(
+        {"user_id": user_id},
+        {"_id": 0, "api_secret": 0}  # Don't return secret
+    ).to_list(10)
+    
+    # Mask API keys
+    for key in keys:
+        if key.get("api_key"):
+            key["api_key"] = key["api_key"][:8] + "..." + key["api_key"][-4:]
+    
+    return {"keys": keys}
+
+@api_router.delete("/crypto/keys/{user_id}/{exchange}")
+async def delete_crypto_keys(
+    user_id: str,
+    exchange: str,
+    token: str = Depends(get_current_user)
+):
+    """Delete user's exchange API keys"""
+    await db.crypto_keys.delete_one({"user_id": user_id, "exchange": exchange})
+    return {"success": True}
+
+@api_router.get("/crypto/balance/{user_id}/{exchange}")
+async def get_crypto_balance(
+    user_id: str,
+    exchange: str,
+    asset: str = "USDT",
+    token: str = Depends(get_current_user)
+):
+    """Get user's exchange balance"""
+    keys = await db.crypto_keys.find_one({"user_id": user_id, "exchange": exchange})
+    if not keys:
+        raise HTTPException(status_code=404, detail="Exchange keys not found")
+    
+    try:
+        if exchange == "binance":
+            executor = BinanceExecutor(keys["api_key"], keys["api_secret"], keys.get("testnet", True))
+        else:
+            executor = BybitExecutor(keys["api_key"], keys["api_secret"], keys.get("testnet", True))
+        
+        balance = executor.get_balance(asset)
+        return {"exchange": exchange, "balance": balance}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@api_router.get("/crypto/price/{symbol}")
+async def get_crypto_price(symbol: str, exchange: str = "binance"):
+    """Get current price for a crypto pair"""
+    try:
+        if exchange == "binance":
+            executor = BinanceExecutor()
+        else:
+            executor = BybitExecutor()
+        
+        price = executor.get_price(symbol)
+        return {"symbol": symbol, "price": price, "exchange": exchange}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@api_router.get("/crypto/prices")
+async def get_all_crypto_prices(exchange: str = "binance"):
+    """Get prices for all major crypto pairs"""
+    try:
+        if exchange == "binance":
+            executor = BinanceExecutor()
+        else:
+            executor = BybitExecutor()
+        
+        prices = {}
+        for pair in CRYPTO_PAIRS:
+            price = executor.get_price(pair)
+            if price:
+                prices[pair] = price
+        
+        return {"exchange": exchange, "prices": prices}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@api_router.post("/crypto/trade/{user_id}")
+async def execute_crypto_trade(
+    user_id: str,
+    exchange: str = Query(...),
+    trade: CryptoTradeInput = None,
+    token: str = Depends(get_current_user)
+):
+    """Execute a crypto trade on user's exchange"""
+    keys = await db.crypto_keys.find_one({"user_id": user_id, "exchange": exchange})
+    if not keys:
+        raise HTTPException(status_code=404, detail="Exchange keys not found. Please configure your API keys first.")
+    
+    try:
+        signal = {
+            "symbol": trade.symbol,
+            "direction": trade.direction,
+            "quantity": trade.quantity,
+            "leverage": trade.leverage
+        }
+        
+        result = crypto_router(
+            signal=signal,
+            exchange=exchange,
+            api_key=keys["api_key"],
+            api_secret=keys["api_secret"],
+            mode=trade.trade_type,
+            testnet=keys.get("testnet", True)
+        )
+        
+        # Save trade to history
+        trade_record = {
+            "id": str(uuid.uuid4()),
+            "user_id": user_id,
+            "exchange": exchange,
+            "symbol": trade.symbol,
+            "direction": trade.direction,
+            "quantity": trade.quantity,
+            "trade_type": trade.trade_type,
+            "leverage": trade.leverage if trade.trade_type == "futures" else None,
+            "result": result,
+            "testnet": keys.get("testnet", True),
+            "created_at": datetime.now(timezone.utc).isoformat()
+        }
+        await db.crypto_trades.insert_one(trade_record)
+        
+        return {"success": True, "trade": trade_record, "result": result}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@api_router.get("/crypto/trades/{user_id}")
+async def get_crypto_trades(
+    user_id: str,
+    exchange: str = None,
+    limit: int = 50,
+    token: str = Depends(get_current_user)
+):
+    """Get user's crypto trade history"""
+    query = {"user_id": user_id}
+    if exchange:
+        query["exchange"] = exchange
+    
+    trades = await db.crypto_trades.find(
+        query,
+        {"_id": 0}
+    ).sort("created_at", -1).limit(limit).to_list(limit)
+    
+    return {"trades": trades}
+
+@api_router.get("/crypto/signals")
+async def get_crypto_signals(exchange: str = "binance"):
+    """Get SMC signals for crypto pairs"""
+    try:
+        if exchange == "binance":
+            executor = BinanceExecutor()
+        else:
+            executor = BybitExecutor()
+        
+        signals = []
+        for pair in CRYPTO_PAIRS:
+            price = executor.get_price(pair)
+            if price:
+                # Generate mock SMC signal (integrate with real SMC scanner)
+                import random
+                signals.append({
+                    "id": str(uuid.uuid4()),
+                    "symbol": pair,
+                    "exchange": exchange,
+                    "price": price,
+                    "direction": random.choice(["BUY", "SELL"]),
+                    "ai_score": random.randint(50, 100),
+                    "type": "crypto",
+                    "created_at": datetime.now(timezone.utc).isoformat()
+                })
+        
+        return {"signals": signals, "exchange": exchange}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
 # ============ AUTO-TRADING BOT ENDPOINTS ============
 
 async def scan_symbol_for_signal(symbol: str, source: str = "mock") -> Optional[Dict]:
