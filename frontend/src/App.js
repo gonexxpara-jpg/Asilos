@@ -1666,6 +1666,10 @@ const TradesPage = ({ store }) => {
         <div className="flex items-center gap-2">
           <Target className="w-5 h-5 text-green-400" />
           <h2 className="text-lg font-medium text-white">Active Trades ({openTrades.length}/300)</h2>
+          <span className="ml-2 px-2 py-0.5 bg-green-500/20 text-green-400 text-xs rounded-full animate-pulse">
+            LIVE
+          </span>
+          <span className="text-slate-500 text-xs ml-auto">Updates every 1s</span>
         </div>
         
         {viewMode === 'table' ? (
@@ -1674,67 +1678,88 @@ const TradesPage = ({ store }) => {
               <table className="w-full text-sm">
                 <thead className="sticky top-0 bg-slate-900">
                   <tr className="text-slate-400 text-xs border-b border-slate-600">
-                    <th className="text-left py-3 px-3 w-16">#</th>
-                    <th className="text-left py-3 px-3">Symbol</th>
-                    <th className="text-left py-3 px-3">Direction</th>
-                    <th className="text-right py-3 px-3">Entry</th>
-                    <th className="text-right py-3 px-3">Lot</th>
-                    <th className="text-right py-3 px-3">SL</th>
-                    <th className="text-right py-3 px-3">TP</th>
-                    <th className="text-center py-3 px-3">Status</th>
-                    <th className="text-center py-3 px-3">Action</th>
+                    <th className="text-left py-3 px-2 w-14">#</th>
+                    <th className="text-left py-3 px-2">Symbol</th>
+                    <th className="text-left py-3 px-2">Dir</th>
+                    <th className="text-right py-3 px-2">Entry</th>
+                    <th className="text-right py-3 px-2">Current</th>
+                    <th className="text-right py-3 px-2">Lot</th>
+                    <th className="text-right py-3 px-2">Pips</th>
+                    <th className="text-right py-3 px-2">P&L ($)</th>
+                    <th className="text-center py-3 px-2">Status</th>
+                    <th className="text-center py-3 px-2">Action</th>
                   </tr>
                 </thead>
                 <tbody>
                   {tradeSlots.map((slot) => {
                     const trade = openTrades[slot - 1];
+                    const pnlData = trade ? calculatePnL(trade) : null;
                     return (
                       <tr 
                         key={slot} 
-                        className={`border-b border-slate-700/30 ${trade ? 'bg-slate-800 hover:bg-slate-700/50' : 'bg-slate-800/30'}`}
+                        className={`border-b border-slate-700/30 ${trade ? (pnlData?.pnl >= 0 ? 'bg-green-900/10' : 'bg-red-900/10') : 'bg-slate-800/30'} hover:bg-slate-700/30 transition-colors`}
                       >
-                        <td className="py-2 px-3 text-slate-500 font-mono text-xs">{String(slot).padStart(3, '0')}</td>
+                        <td className="py-2 px-2 text-slate-500 font-mono text-xs">{String(slot).padStart(3, '0')}</td>
                         {trade ? (
                           <>
-                            <td className="py-2 px-3 text-white font-medium">{trade.symbol}</td>
-                            <td className="py-2 px-3">
+                            <td className="py-2 px-2 text-white font-medium">{trade.symbol}</td>
+                            <td className="py-2 px-2">
                               <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                                 trade.direction === "BUY" ? "bg-green-500/20 text-green-400" : "bg-red-500/20 text-red-400"
                               }`}>
-                                {trade.direction}
+                                {trade.direction === "BUY" ? "↑ BUY" : "↓ SELL"}
                               </span>
                             </td>
-                            <td className="py-2 px-3 text-right text-white font-mono">{trade.entry_price?.toFixed(5)}</td>
-                            <td className="py-2 px-3 text-right text-white font-mono">{trade.lot_size}</td>
-                            <td className="py-2 px-3 text-right text-red-400 font-mono">{trade.stop_loss?.toFixed(5)}</td>
-                            <td className="py-2 px-3 text-right text-green-400 font-mono">{trade.take_profit?.toFixed(5)}</td>
-                            <td className="py-2 px-3 text-center">
-                              <span className="px-2 py-0.5 bg-blue-500/20 text-blue-400 text-xs rounded-full animate-pulse">
-                                OPEN
+                            <td className="py-2 px-2 text-right text-slate-400 font-mono text-xs">{trade.entry_price?.toFixed(5)}</td>
+                            <td className={`py-2 px-2 text-right font-mono text-xs font-medium ${pnlData?.pnl >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                              {pnlData?.currentPrice?.toFixed(5)}
+                              <span className="ml-1 text-xs opacity-70">
+                                {pnlData?.pnl >= 0 ? '▲' : '▼'}
                               </span>
                             </td>
-                            <td className="py-2 px-3 text-center">
+                            <td className="py-2 px-2 text-right text-white font-mono text-xs">{trade.lot_size}</td>
+                            <td className={`py-2 px-2 text-right font-mono text-xs font-medium ${pnlData?.pips >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                              {pnlData?.pips >= 0 ? '+' : ''}{pnlData?.pips?.toFixed(1)}
+                            </td>
+                            <td className={`py-2 px-2 text-right font-mono text-xs font-bold ${pnlData?.pnl >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                              {pnlData?.pnl >= 0 ? '+' : ''}${pnlData?.pnl?.toFixed(2)}
+                            </td>
+                            <td className="py-2 px-2 text-center">
+                              <span className={`px-2 py-0.5 text-xs rounded-full font-medium ${
+                                pnlData?.pnl >= 0 
+                                  ? 'bg-green-500/20 text-green-400' 
+                                  : 'bg-red-500/20 text-red-400'
+                              }`}>
+                                {pnlData?.pnl >= 0 ? '🟢 PROFIT' : '🔴 LOSS'}
+                              </span>
+                            </td>
+                            <td className="py-2 px-2 text-center">
                               <button
                                 onClick={() => closeTrade(trade)}
-                                className="px-2 py-1 bg-red-600 hover:bg-red-700 text-white text-xs rounded transition-colors"
+                                className={`px-2 py-1 text-white text-xs rounded transition-colors ${
+                                  pnlData?.pnl >= 0 
+                                    ? 'bg-green-600 hover:bg-green-700' 
+                                    : 'bg-red-600 hover:bg-red-700'
+                                }`}
                                 data-testid={`close-trade-${trade.id}`}
                               >
-                                Close
+                                {pnlData?.pnl >= 0 ? 'Take Profit' : 'Stop Loss'}
                               </button>
                             </td>
                           </>
                         ) : (
                           <>
-                            <td className="py-2 px-3 text-slate-600">—</td>
-                            <td className="py-2 px-3 text-slate-600">—</td>
-                            <td className="py-2 px-3 text-slate-600 text-right">—</td>
-                            <td className="py-2 px-3 text-slate-600 text-right">—</td>
-                            <td className="py-2 px-3 text-slate-600 text-right">—</td>
-                            <td className="py-2 px-3 text-slate-600 text-right">—</td>
-                            <td className="py-2 px-3 text-center">
+                            <td className="py-2 px-2 text-slate-600">—</td>
+                            <td className="py-2 px-2 text-slate-600">—</td>
+                            <td className="py-2 px-2 text-slate-600 text-right">—</td>
+                            <td className="py-2 px-2 text-slate-600 text-right">—</td>
+                            <td className="py-2 px-2 text-slate-600 text-right">—</td>
+                            <td className="py-2 px-2 text-slate-600 text-right">—</td>
+                            <td className="py-2 px-2 text-slate-600 text-right">—</td>
+                            <td className="py-2 px-2 text-center">
                               <span className="text-slate-600 text-xs">Empty</span>
                             </td>
-                            <td className="py-2 px-3"></td>
+                            <td className="py-2 px-2"></td>
                           </>
                         )}
                       </tr>
