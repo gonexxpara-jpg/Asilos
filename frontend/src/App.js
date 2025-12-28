@@ -240,11 +240,11 @@ const Sidebar = ({ activeTab, setActiveTab, sidebarOpen, setSidebarOpen, botActi
       )}
       
       <aside
-        className={`fixed lg:static inset-y-0 left-0 z-50 w-64 bg-slate-900 border-r border-slate-700 transform transition-transform duration-300 lg:transform-none ${
+        className={`fixed lg:static inset-y-0 left-0 z-50 w-64 bg-slate-900 border-r border-slate-700 transform transition-transform duration-300 lg:transform-none flex flex-col ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         }`}
       >
-        <div className="p-4 border-b border-slate-700 flex items-center justify-between">
+        <div className="p-4 border-b border-slate-700 flex items-center justify-between flex-shrink-0">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 bg-gradient-to-r from-blue-500 to-purple-500 rounded-lg flex items-center justify-center">
               <TrendingUp className="w-5 h-5 text-white" />
@@ -258,7 +258,7 @@ const Sidebar = ({ activeTab, setActiveTab, sidebarOpen, setSidebarOpen, botActi
             <X className="w-5 h-5" />
           </button>
         </div>
-        <nav className="p-4 space-y-1">
+        <nav className="p-4 space-y-1 overflow-y-auto flex-1">
           {tabs.map((tab) => (
             <button
               key={tab.id}
@@ -267,7 +267,7 @@ const Sidebar = ({ activeTab, setActiveTab, sidebarOpen, setSidebarOpen, botActi
                 setActiveTab(tab.id);
                 setSidebarOpen(false);
               }}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all ${
+              className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg transition-all text-sm ${
                 activeTab === tab.id
                   ? "bg-blue-600 text-white"
                   : tab.highlight
@@ -275,7 +275,7 @@ const Sidebar = ({ activeTab, setActiveTab, sidebarOpen, setSidebarOpen, botActi
                   : "text-slate-400 hover:text-white hover:bg-slate-800"
               }`}
             >
-              <tab.icon className={`w-5 h-5 ${tab.highlight ? "text-green-400" : ""}`} />
+              <tab.icon className={`w-4 h-4 ${tab.highlight ? "text-green-400" : ""}`} />
               {tab.label}
               {tab.highlight && (
                 <span className="ml-auto w-2 h-2 bg-green-400 rounded-full animate-pulse" />
