@@ -334,6 +334,72 @@ class Settings(BaseModel):
     risk_percent: float = 1.0
     max_spread_pips: float = 3.0
 
+# ============ SITE SETTINGS MODEL ============
+
+class SiteSettings(BaseModel):
+    """Global site configuration"""
+    id: str = "site_settings"
+    # Basic Info
+    site_name: str = "Dealpha"
+    site_tagline: str = "Smart Money Trading Platform"
+    site_description: str = "AI-powered trading platform with Smart Money Concepts analysis"
+    contact_email: str = "support@dealpha.com"
+    support_email: str = "help@dealpha.com"
+    # SEO Settings
+    meta_title: str = "Dealpha - AI Trading Platform"
+    meta_description: str = "Advanced trading platform featuring SMC analysis, auto-trading bots, and copy trading."
+    meta_keywords: str = "trading, forex, crypto, smc, smart money, auto trading, copy trading"
+    og_image: str = ""
+    # Social Links
+    twitter_url: str = ""
+    telegram_url: str = ""
+    discord_url: str = ""
+    youtube_url: str = ""
+    # Company Info
+    company_name: str = "Dealpha Trading Ltd"
+    company_address: str = ""
+    company_phone: str = ""
+    # Legal
+    terms_url: str = "/terms"
+    privacy_url: str = "/privacy"
+    risk_disclaimer: str = "Trading involves significant risk. Past performance is not indicative of future results."
+    # Feature Toggles
+    enable_registration: bool = True
+    enable_referrals: bool = True
+    enable_pool_trading: bool = True
+    enable_crypto_trading: bool = True
+    enable_copy_trading: bool = True
+    maintenance_mode: bool = False
+    maintenance_message: str = "We're performing scheduled maintenance. Please check back soon."
+    # Analytics
+    google_analytics_id: str = ""
+    facebook_pixel_id: str = ""
+    # Timestamps
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+# ============ WIN RATE TRACKING ============
+
+class UserWinRate(BaseModel):
+    """Individual user win rate statistics"""
+    user_id: str
+    total_trades: int = 0
+    winning_trades: int = 0
+    losing_trades: int = 0
+    win_rate: float = 0.0
+    total_profit: float = 0.0
+    total_loss: float = 0.0
+    net_pnl: float = 0.0
+    best_trade: float = 0.0
+    worst_trade: float = 0.0
+    average_win: float = 0.0
+    average_loss: float = 0.0
+    profit_factor: float = 0.0
+    consecutive_wins: int = 0
+    consecutive_losses: int = 0
+    max_consecutive_wins: int = 0
+    max_consecutive_losses: int = 0
+    last_updated: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
 # ============ RANKING SYSTEM MODELS ============
 
 class RankingSettings(BaseModel):
