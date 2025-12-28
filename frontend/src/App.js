@@ -3094,6 +3094,8 @@ const AuthPage = ({ store }) => {
           isAuthenticated: true,
           isAdmin: res.data.is_admin || false,
         });
+        // Force page refresh to ensure authentication state is recognized
+        window.location.reload();
       } else {
         if (form.password !== form.confirmPassword) {
           setError("Passwords do not match");
@@ -3107,6 +3109,8 @@ const AuthPage = ({ store }) => {
           isAuthenticated: true,
           isAdmin: false,
         });
+        // Force page refresh to ensure authentication state is recognized
+        window.location.reload();
       }
     } catch (err) {
       setError(err.response?.data?.detail || "Authentication failed");
