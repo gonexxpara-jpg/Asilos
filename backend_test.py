@@ -1523,6 +1523,11 @@ class APITester:
             status = "✅" if result["success"] else "❌"
             print(f"  {status} {result['test']}")
         
+        print("\n₿ CRYPTO AUTO-TRADING APIS:")
+        for result in crypto_tests:
+            status = "✅" if result["success"] else "❌"
+            print(f"  {status} {result['test']}")
+        
         # Show any failures with details
         failures = [r for r in self.test_results if not r["success"]]
         if failures:
