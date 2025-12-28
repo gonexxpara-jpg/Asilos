@@ -1776,14 +1776,66 @@ const TradesPage = ({ store }) => {
             </div>
           ) : (
             <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {openTrades.map((trade, idx) => (
-                <div key={trade.id} className="relative">
-                  <span className="absolute -top-2 -left-2 bg-slate-900 text-slate-400 text-xs font-mono px-2 py-1 rounded border border-slate-600">
-                    #{String(idx + 1).padStart(3, '0')}
-                  </span>
-                  <TradeCard trade={trade} onClose={closeTrade} />
-                </div>
-              ))}
+              {openTrades.map((trade, idx) => {
+                const pnlData = calculatePnL(trade);
+                return (
+                  <div key={trade.id} className={`relative rounded-xl p-4 border ${pnlData.pnl >= 0 ? 'bg-green-900/20 border-green-500/30' : 'bg-red-900/20 border-red-500/30'}`}>
+                    <span className="absolute -top-2 -left-2 bg-slate-900 text-slate-400 text-xs font-mono px-2 py-1 rounded border border-slate-600">
+                      #{String(idx + 1).padStart(3, '0')}
+                    </span>
+                    <div className="flex justify-between items-start mb-3">
+                      <div>
+                        <h3 className="text-white font-bold">{trade.symbol}</h3>
+                        <span className={`px-2 py-0.5 rounded text-xs font-medium ${
+                          trade.direction === "BUY" ? "bg-green-500/20 text-green-400" : "bg-red-500/20 text-red-400"
+                        }`}>
+                          {trade.direction === "BUY" ? "↑ BUY" : "↓ SELL"}
+                        </span>
+                      </div>
+                      <span className={`px-2 py-1 rounded text-xs font-bold ${pnlData.pnl >= 0 ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'}`}>
+                        {pnlData.pnl >= 0 ? '🟢 PROFIT' : '🔴 LOSS'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-xs mb-3">
+                      <div>
+                        <span className="text-slate-400">Entry:</span>
+                        <span className="text-white ml-1 font-mono">{trade.entry_price?.toFixed(5)}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400">Current:</span>
+                        <span className={`ml-1 font-mono font-medium ${pnlData.pnl >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                          {pnlData.currentPrice?.toFixed(5)}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400">Lot:</span>
+                        <span className="text-white ml-1 font-mono">{trade.lot_size}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400">Pips:</span>
+                        <span className={`ml-1 font-mono font-medium ${pnlData.pips >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                          {pnlData.pips >= 0 ? '+' : ''}{pnlData.pips?.toFixed(1)}
+                        </span>
+                      </div>
+                    </div>
+                    <div className={`text-center py-2 rounded-lg mb-3 ${pnlData.pnl >= 0 ? 'bg-green-500/20' : 'bg-red-500/20'}`}>
+                      <span className={`text-2xl font-bold ${pnlData.pnl >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                        {pnlData.pnl >= 0 ? '+' : ''}${pnlData.pnl?.toFixed(2)}
+                      </span>
+                    </div>
+                    <button
+                      onClick={() => closeTrade(trade)}
+                      className={`w-full py-2 text-white text-sm rounded-lg font-medium transition-colors ${
+                        pnlData.pnl >= 0 
+                          ? 'bg-green-600 hover:bg-green-700' 
+                          : 'bg-red-600 hover:bg-red-700'
+                      }`}
+                    >
+                      {pnlData.pnl >= 0 ? '✓ Take Profit' : '✕ Stop Loss'}
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           )
         )}
