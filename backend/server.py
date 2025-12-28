@@ -2514,15 +2514,249 @@ async def admin_update_ranking_settings(
 
 # ============ POOL TRADING ENDPOINTS ============
 
+def calculate_daily_targets_from_monthly(settings: dict, month: int = None, year: int = None) -> dict:
+    """AI-powered calculation to divide monthly profit target into daily variable percentages.
+    
+    Uses Smart Money Concepts principles:
+    - Higher volatility mid-week (Tue-Thu) when institutional trading is active
+    - Lower returns on weekends
+    - Variable daily targets that sum to monthly goal
+    
+    Args:
+        settings: Pool settings with monthly percentages
+        month: Target month (1-12), defaults to current
+        year: Target year, defaults to current
+        
+    Returns:
+        Dict with daily targets and analysis
+    """
+    import calendar
+    import random
+    from datetime import date
+    
+    if month is None:
+        month = datetime.now(timezone.utc).month
+    if year is None:
+        year = datetime.now(timezone.utc).year
+    
+    # Get monthly target
+    month_names = ['january', 'february', 'march', 'april', 'may', 'june',
+                   'july', 'august', 'september', 'october', 'november', 'december']
+    monthly_target = settings.get(f"{month_names[month-1]}_percent", 20.0)
+    
+    # Get number of days in month
+    num_days = calendar.monthrange(year, month)[1]
+    
+    # Count weekdays and weekends
+    weekdays = 0
+    weekends = 0
+    for day in range(1, num_days + 1):
+        d = date(year, month, day)
+        if d.weekday() < 5:  # Monday-Friday
+            weekdays += 1
+        else:
+            weekends += 1
+    
+    # Calculate base daily return
+    # Weekdays get full weight, weekends get reduced weight
+    weekend_factor = settings.get("weekend_reduction", 0.5)
+    effective_days = weekdays + (weekends * weekend_factor)
+    base_daily = monthly_target / effective_days if effective_days > 0 else 0
+    
+    # Generate variable daily targets
+    volatility = settings.get("volatility_factor", 0.3)
+    daily_targets = {}
+    running_total = 0
+    
+    # Day-of-week multipliers (SMC-based institutional activity patterns)
+    dow_multipliers = {
+        0: 0.9,   # Monday - market finding direction
+        1: 1.15,  # Tuesday - high institutional activity
+        2: 1.2,   # Wednesday - peak activity
+        3: 1.1,   # Thursday - still active
+        4: 0.95,  # Friday - reduced ahead of weekend
+        5: 0.5,   # Saturday - low activity
+        6: 0.4,   # Sunday - minimal activity
+    }
+    
+    for day in range(1, num_days + 1):
+        d = date(year, month, day)
+        dow = d.weekday()
+        
+        # Base amount for this day
+        if dow < 5:  # Weekday
+            day_base = base_daily * dow_multipliers[dow]
+        else:  # Weekend
+            day_base = base_daily * weekend_factor * dow_multipliers[dow]
+        
+        # Add randomized volatility (pseudo-random but deterministic for same day)
+        random.seed(year * 10000 + month * 100 + day)
+        variance = day_base * volatility * (random.random() * 2 - 1)
+        day_target = max(0, day_base + variance)
+        
+        daily_targets[day] = round(day_target, 3)
+        running_total += day_target
+    
+    # Normalize to ensure we hit monthly target exactly
+    if running_total > 0:
+        scale_factor = monthly_target / running_total
+        for day in daily_targets:
+            daily_targets[day] = round(daily_targets[day] * scale_factor, 3)
+    
+    # Calculate today's target
+    today = datetime.now(timezone.utc).day
+    today_target = daily_targets.get(today, base_daily)
+    
+    # Weekly breakdown
+    week_totals = {}
+    for day, target in daily_targets.items():
+        d = date(year, month, day)
+        week_num = d.isocalendar()[1]
+        week_totals[week_num] = week_totals.get(week_num, 0) + target
+    
+    return {
+        "month": month,
+        "month_name": month_names[month-1].capitalize(),
+        "year": year,
+        "monthly_target": monthly_target,
+        "num_days": num_days,
+        "weekdays": weekdays,
+        "weekends": weekends,
+        "base_daily_rate": round(base_daily, 3),
+        "today_target": round(today_target, 3),
+        "today_date": today,
+        "daily_targets": daily_targets,
+        "weekly_totals": {f"Week {k}": round(v, 2) for k, v in sorted(week_totals.items())},
+        "volatility_factor": volatility,
+        "weekend_reduction": weekend_factor
+    }
+
 @api_router.get("/pool/settings")
 async def get_pool_settings():
-    """Get pool trading settings"""
+    """Get pool trading settings with AI-calculated daily targets"""
     settings = await db.pool_settings.find_one({"id": "pool_settings"}, {"_id": 0})
     if not settings:
-        # Return default settings
         default = PoolSettings()
-        return default.model_dump()
+        settings = default.model_dump()
+    
+    # Calculate daily targets from monthly percentages
+    if settings.get("use_monthly_targets", True):
+        daily_calc = calculate_daily_targets_from_monthly(settings)
+        settings["calculated_daily_targets"] = daily_calc
+    
     return settings
+
+@api_router.get("/pool/monthly-calendar")
+async def get_pool_monthly_calendar(
+    month: int = Query(None, ge=1, le=12),
+    year: int = Query(None)
+):
+    """Get full monthly calendar with AI-calculated daily profit targets"""
+    settings = await db.pool_settings.find_one({"id": "pool_settings"}, {"_id": 0}) or PoolSettings().model_dump()
+    
+    return calculate_daily_targets_from_monthly(settings, month, year)
+
+@api_router.get("/pool/yearly-overview")
+async def get_pool_yearly_overview(year: int = Query(None)):
+    """Get yearly overview of monthly profit targets"""
+    settings = await db.pool_settings.find_one({"id": "pool_settings"}, {"_id": 0}) or PoolSettings().model_dump()
+    
+    if year is None:
+        year = datetime.now(timezone.utc).year
+    
+    months = []
+    month_names = ['January', 'February', 'March', 'April', 'May', 'June',
+                   'July', 'August', 'September', 'October', 'November', 'December']
+    month_keys = ['january', 'february', 'march', 'april', 'may', 'june',
+                  'july', 'august', 'september', 'october', 'november', 'december']
+    
+    total_yearly = 0
+    current_month = datetime.now(timezone.utc).month
+    
+    for i, (name, key) in enumerate(zip(month_names, month_keys)):
+        pct = settings.get(f"{key}_percent", 20.0)
+        total_yearly += pct
+        
+        # Get daily breakdown for current/future months
+        daily_calc = calculate_daily_targets_from_monthly(settings, i + 1, year)
+        
+        months.append({
+            "month": i + 1,
+            "name": name,
+            "target_percent": pct,
+            "is_current": i + 1 == current_month,
+            "is_past": i + 1 < current_month,
+            "base_daily_rate": daily_calc["base_daily_rate"],
+            "today_target": daily_calc["today_target"] if i + 1 == current_month else None
+        })
+    
+    return {
+        "year": year,
+        "months": months,
+        "total_yearly_target": round(total_yearly, 1),
+        "average_monthly": round(total_yearly / 12, 2),
+        "current_month": current_month,
+        "current_month_name": month_names[current_month - 1]
+    }
+
+@api_router.put("/admin/pool/monthly-targets")
+async def update_monthly_targets(
+    january_percent: float = Query(None),
+    february_percent: float = Query(None),
+    march_percent: float = Query(None),
+    april_percent: float = Query(None),
+    may_percent: float = Query(None),
+    june_percent: float = Query(None),
+    july_percent: float = Query(None),
+    august_percent: float = Query(None),
+    september_percent: float = Query(None),
+    october_percent: float = Query(None),
+    november_percent: float = Query(None),
+    december_percent: float = Query(None),
+    volatility_factor: float = Query(None, ge=0, le=1),
+    weekend_reduction: float = Query(None, ge=0, le=1),
+    use_monthly_targets: bool = Query(None),
+    user: dict = Depends(require_admin)
+):
+    """Update monthly profit targets (admin only). AI will calculate daily distributions."""
+    current = await db.pool_settings.find_one({"id": "pool_settings"}) or {}
+    
+    updates = {"updated_at": datetime.now(timezone.utc).isoformat()}
+    
+    # Update monthly percentages
+    if january_percent is not None: updates["january_percent"] = january_percent
+    if february_percent is not None: updates["february_percent"] = february_percent
+    if march_percent is not None: updates["march_percent"] = march_percent
+    if april_percent is not None: updates["april_percent"] = april_percent
+    if may_percent is not None: updates["may_percent"] = may_percent
+    if june_percent is not None: updates["june_percent"] = june_percent
+    if july_percent is not None: updates["july_percent"] = july_percent
+    if august_percent is not None: updates["august_percent"] = august_percent
+    if september_percent is not None: updates["september_percent"] = september_percent
+    if october_percent is not None: updates["october_percent"] = october_percent
+    if november_percent is not None: updates["november_percent"] = november_percent
+    if december_percent is not None: updates["december_percent"] = december_percent
+    
+    # Update AI settings
+    if volatility_factor is not None: updates["volatility_factor"] = volatility_factor
+    if weekend_reduction is not None: updates["weekend_reduction"] = weekend_reduction
+    if use_monthly_targets is not None: updates["use_monthly_targets"] = use_monthly_targets
+    
+    await db.pool_settings.update_one(
+        {"id": "pool_settings"},
+        {"$set": {**current, **updates, "id": "pool_settings"}},
+        upsert=True
+    )
+    
+    # Recalculate daily targets
+    updated_settings = await db.pool_settings.find_one({"id": "pool_settings"}, {"_id": 0})
+    daily_calc = calculate_daily_targets_from_monthly(updated_settings)
+    
+    return {
+        "success": True,
+        "updated": updates,
+        "calculated_daily_targets": daily_calc
+    }
 
 @api_router.put("/admin/pool/settings")
 async def update_pool_settings(
