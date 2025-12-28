@@ -7,6 +7,7 @@ from .risk_engine import RiskEngine, rr_ok
 from .killzone import KillZone, killzone
 from .validators import Validators
 from .decision_engine import DecisionEngine
+from .guard import CoreGuard
 
 __all__ = [
     'SMCEngine',
@@ -22,5 +23,6 @@ __all__ = [
     'KillZone',
     'killzone',
     'Validators',
-    'DecisionEngine'
+    'DecisionEngine',
+    'CoreGuard'
 ]
