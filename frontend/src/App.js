@@ -6081,6 +6081,440 @@ const PoolTradingPage = ({ store }) => {
   );
 };
 
+// Admin Site Settings Page
+const AdminSiteSettingsPage = ({ store }) => {
+  const [settings, setSettings] = useState(null);
+  const [overallStats, setOverallStats] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [activeTab, setActiveTab] = useState("basic");
+
+  useEffect(() => { loadData(); }, []);
+
+  const loadData = async () => {
+    setLoading(true);
+    try {
+      const [siteRes, statsRes] = await Promise.all([
+        axios.get(`${API}/admin/site/settings`),
+        axios.get(`${API}/stats/overall-win-rate`)
+      ]);
+      setSettings(siteRes.data);
+      setOverallStats(statsRes.data);
+    } catch (error) { 
+      console.error("Error loading site settings:", error);
+      // Set defaults if not found
+      setSettings({
+        site_name: "Dealpha",
+        site_tagline: "Smart Money Trading Platform",
+        meta_title: "Dealpha - AI Trading Platform"
+      });
+    }
+    setLoading(false);
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      const params = new URLSearchParams();
+      Object.entries(settings).forEach(([key, value]) => {
+        if (key !== "id" && key !== "updated_at" && value !== undefined && value !== null) {
+          params.append(key, value);
+        }
+      });
+      await axios.put(`${API}/admin/site/settings?${params.toString()}`);
+      alert("Site settings saved!");
+      loadData();
+    } catch (error) { 
+      alert("Failed to save settings: " + (error.response?.data?.detail || error.message)); 
+    }
+    setSaving(false);
+  };
+
+  const updateSetting = (key, value) => setSettings(prev => ({ ...prev, [key]: value }));
+
+  if (loading) return (
+    <div className="flex items-center justify-center h-64">
+      <RefreshCw className="w-8 h-8 text-blue-400 animate-spin" />
+    </div>
+  );
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-white flex items-center gap-2">
+            <Globe className="w-6 h-6 text-blue-400" />
+            Site Settings
+          </h1>
+          <p className="text-slate-400 mt-1">Configure site name, SEO, and global settings</p>
+        </div>
+        <button 
+          onClick={handleSave} 
+          disabled={saving} 
+          className="flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg"
+        >
+          {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} 
+          Save Settings
+        </button>
+      </div>
+
+      {/* Overall Win Rate Stats */}
+      {overallStats && (
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div className="bg-gradient-to-br from-green-600 to-green-800 rounded-xl p-4">
+            <p className="text-green-200 text-sm">Overall Win Rate</p>
+            <p className="text-2xl font-bold text-white">{overallStats.overall_win_rate}%</p>
+          </div>
+          <div className="bg-gradient-to-br from-blue-600 to-blue-800 rounded-xl p-4">
+            <p className="text-blue-200 text-sm">Total Trades</p>
+            <p className="text-2xl font-bold text-white">{overallStats.total_trades}</p>
+          </div>
+          <div className="bg-gradient-to-br from-purple-600 to-purple-800 rounded-xl p-4">
+            <p className="text-purple-200 text-sm">Unique Traders</p>
+            <p className="text-2xl font-bold text-white">{overallStats.unique_traders}</p>
+          </div>
+          <div className={`rounded-xl p-4 ${overallStats.net_platform_pnl >= 0 ? 'bg-gradient-to-br from-emerald-600 to-emerald-800' : 'bg-gradient-to-br from-red-600 to-red-800'}`}>
+            <p className={`text-sm ${overallStats.net_platform_pnl >= 0 ? 'text-emerald-200' : 'text-red-200'}`}>Net Platform P&L</p>
+            <p className="text-2xl font-bold text-white">${overallStats.net_platform_pnl?.toFixed(2) || 0}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Tabs */}
+      <div className="flex gap-2 border-b border-slate-700">
+        {[
+          { id: "basic", label: "Basic Info", icon: Edit3 },
+          { id: "seo", label: "SEO Settings", icon: Globe },
+          { id: "social", label: "Social Links", icon: Link },
+          { id: "features", label: "Features", icon: Settings }
+        ].map(tab => (
+          <button
+            key={tab.id}
+            onClick={() => setActiveTab(tab.id)}
+            className={`flex items-center gap-2 px-4 py-3 transition-colors ${
+              activeTab === tab.id 
+                ? "text-white border-b-2 border-blue-500" 
+                : "text-slate-400 hover:text-white"
+            }`}
+          >
+            <tab.icon className="w-4 h-4" />
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Basic Info Tab */}
+      {activeTab === "basic" && (
+        <div className="grid md:grid-cols-2 gap-6">
+          <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+            <h3 className="text-lg font-medium text-white mb-4">Site Identity</h3>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-slate-400 text-sm mb-2">Site Name</label>
+                <input
+                  type="text"
+                  value={settings?.site_name || ""}
+                  onChange={(e) => updateSetting("site_name", e.target.value)}
+                  placeholder="Dealpha"
+                  className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-400 text-sm mb-2">Tagline</label>
+                <input
+                  type="text"
+                  value={settings?.site_tagline || ""}
+                  onChange={(e) => updateSetting("site_tagline", e.target.value)}
+                  placeholder="Smart Money Trading Platform"
+                  className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-400 text-sm mb-2">Site Description</label>
+                <textarea
+                  value={settings?.site_description || ""}
+                  onChange={(e) => updateSetting("site_description", e.target.value)}
+                  rows={3}
+                  placeholder="AI-powered trading platform..."
+                  className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+            <h3 className="text-lg font-medium text-white mb-4">Contact Information</h3>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-slate-400 text-sm mb-2">Contact Email</label>
+                <input
+                  type="email"
+                  value={settings?.contact_email || ""}
+                  onChange={(e) => updateSetting("contact_email", e.target.value)}
+                  placeholder="support@dealpha.com"
+                  className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-400 text-sm mb-2">Support Email</label>
+                <input
+                  type="email"
+                  value={settings?.support_email || ""}
+                  onChange={(e) => updateSetting("support_email", e.target.value)}
+                  placeholder="help@dealpha.com"
+                  className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-400 text-sm mb-2">Company Name</label>
+                <input
+                  type="text"
+                  value={settings?.company_name || ""}
+                  onChange={(e) => updateSetting("company_name", e.target.value)}
+                  placeholder="Dealpha Trading Ltd"
+                  className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-400 text-sm mb-2">Company Phone</label>
+                <input
+                  type="text"
+                  value={settings?.company_phone || ""}
+                  onChange={(e) => updateSetting("company_phone", e.target.value)}
+                  placeholder="+1 234 567 890"
+                  className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SEO Tab */}
+      {activeTab === "seo" && (
+        <div className="space-y-6">
+          <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+            <h3 className="text-lg font-medium text-white mb-4">SEO Settings</h3>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-slate-400 text-sm mb-2">Meta Title</label>
+                <input
+                  type="text"
+                  value={settings?.meta_title || ""}
+                  onChange={(e) => updateSetting("meta_title", e.target.value)}
+                  placeholder="Dealpha - AI Trading Platform"
+                  className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2"
+                />
+                <p className="text-slate-500 text-xs mt-1">Recommended: 50-60 characters</p>
+              </div>
+              <div>
+                <label className="block text-slate-400 text-sm mb-2">Meta Description</label>
+                <textarea
+                  value={settings?.meta_description || ""}
+                  onChange={(e) => updateSetting("meta_description", e.target.value)}
+                  rows={3}
+                  placeholder="Advanced trading platform featuring SMC analysis..."
+                  className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2"
+                />
+                <p className="text-slate-500 text-xs mt-1">Recommended: 150-160 characters</p>
+              </div>
+              <div>
+                <label className="block text-slate-400 text-sm mb-2">Meta Keywords</label>
+                <input
+                  type="text"
+                  value={settings?.meta_keywords || ""}
+                  onChange={(e) => updateSetting("meta_keywords", e.target.value)}
+                  placeholder="trading, forex, crypto, smc, smart money"
+                  className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-400 text-sm mb-2">OG Image URL</label>
+                <input
+                  type="url"
+                  value={settings?.og_image || ""}
+                  onChange={(e) => updateSetting("og_image", e.target.value)}
+                  placeholder="https://yoursite.com/og-image.png"
+                  className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+            <h3 className="text-lg font-medium text-white mb-4">Analytics</h3>
+            <div className="grid md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-slate-400 text-sm mb-2">Google Analytics ID</label>
+                <input
+                  type="text"
+                  value={settings?.google_analytics_id || ""}
+                  onChange={(e) => updateSetting("google_analytics_id", e.target.value)}
+                  placeholder="G-XXXXXXXXXX"
+                  className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-400 text-sm mb-2">Facebook Pixel ID</label>
+                <input
+                  type="text"
+                  value={settings?.facebook_pixel_id || ""}
+                  onChange={(e) => updateSetting("facebook_pixel_id", e.target.value)}
+                  placeholder="XXXXXXXXXXXXXXXX"
+                  className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Social Links Tab */}
+      {activeTab === "social" && (
+        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+          <h3 className="text-lg font-medium text-white mb-4">Social Media Links</h3>
+          <div className="grid md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-slate-400 text-sm mb-2">Twitter/X URL</label>
+              <input
+                type="url"
+                value={settings?.twitter_url || ""}
+                onChange={(e) => updateSetting("twitter_url", e.target.value)}
+                placeholder="https://twitter.com/yourhandle"
+                className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-400 text-sm mb-2">Telegram URL</label>
+              <input
+                type="url"
+                value={settings?.telegram_url || ""}
+                onChange={(e) => updateSetting("telegram_url", e.target.value)}
+                placeholder="https://t.me/yourchannel"
+                className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-400 text-sm mb-2">Discord URL</label>
+              <input
+                type="url"
+                value={settings?.discord_url || ""}
+                onChange={(e) => updateSetting("discord_url", e.target.value)}
+                placeholder="https://discord.gg/yourserver"
+                className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-400 text-sm mb-2">YouTube URL</label>
+              <input
+                type="url"
+                value={settings?.youtube_url || ""}
+                onChange={(e) => updateSetting("youtube_url", e.target.value)}
+                placeholder="https://youtube.com/@yourchannel"
+                className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Features Tab */}
+      {activeTab === "features" && (
+        <div className="grid md:grid-cols-2 gap-6">
+          <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+            <h3 className="text-lg font-medium text-white mb-4">Feature Toggles</h3>
+            <div className="space-y-3">
+              {[
+                { key: "enable_registration", label: "Enable Registration", desc: "Allow new users to sign up" },
+                { key: "enable_referrals", label: "Enable Referrals", desc: "Referral system active" },
+                { key: "enable_pool_trading", label: "Enable Pool Trading", desc: "Pool trading feature" },
+                { key: "enable_crypto_trading", label: "Enable Crypto Trading", desc: "Crypto trading feature" },
+                { key: "enable_copy_trading", label: "Enable Copy Trading", desc: "Copy trading feature" }
+              ].map(feature => (
+                <label key={feature.key} className="flex items-center justify-between p-3 bg-slate-700/50 rounded-lg cursor-pointer hover:bg-slate-700">
+                  <div>
+                    <span className="text-white">{feature.label}</span>
+                    <p className="text-slate-400 text-xs">{feature.desc}</p>
+                  </div>
+                  <input 
+                    type="checkbox" 
+                    checked={settings?.[feature.key] !== false} 
+                    onChange={(e) => updateSetting(feature.key, e.target.checked)} 
+                    className="w-5 h-5 rounded" 
+                  />
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+            <h3 className="text-lg font-medium text-white mb-4">Maintenance Mode</h3>
+            <div className="space-y-4">
+              <label className="flex items-center justify-between p-3 bg-slate-700/50 rounded-lg cursor-pointer">
+                <div>
+                  <span className="text-white">Maintenance Mode</span>
+                  <p className="text-slate-400 text-xs">Show maintenance page to users</p>
+                </div>
+                <input 
+                  type="checkbox" 
+                  checked={settings?.maintenance_mode || false} 
+                  onChange={(e) => updateSetting("maintenance_mode", e.target.checked)} 
+                  className="w-5 h-5 rounded" 
+                />
+              </label>
+              <div>
+                <label className="block text-slate-400 text-sm mb-2">Maintenance Message</label>
+                <textarea
+                  value={settings?.maintenance_message || ""}
+                  onChange={(e) => updateSetting("maintenance_message", e.target.value)}
+                  rows={3}
+                  placeholder="We're performing scheduled maintenance..."
+                  className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2"
+                />
+              </div>
+            </div>
+
+            <h3 className="text-lg font-medium text-white mb-4 mt-6">Legal Pages</h3>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-slate-400 text-sm mb-2">Terms URL</label>
+                <input
+                  type="text"
+                  value={settings?.terms_url || ""}
+                  onChange={(e) => updateSetting("terms_url", e.target.value)}
+                  placeholder="/terms"
+                  className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-400 text-sm mb-2">Privacy URL</label>
+                <input
+                  type="text"
+                  value={settings?.privacy_url || ""}
+                  onChange={(e) => updateSetting("privacy_url", e.target.value)}
+                  placeholder="/privacy"
+                  className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-400 text-sm mb-2">Risk Disclaimer</label>
+                <textarea
+                  value={settings?.risk_disclaimer || ""}
+                  onChange={(e) => updateSetting("risk_disclaimer", e.target.value)}
+                  rows={3}
+                  placeholder="Trading involves significant risk..."
+                  className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
 // Admin Pool Settings Page
 const AdminPoolSettingsPage = ({ store }) => {
   const [settings, setSettings] = useState(null);
