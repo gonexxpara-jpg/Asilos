@@ -2987,13 +2987,33 @@ async def get_crypto_balance(
 async def get_crypto_price(symbol: str, exchange: str = "binance"):
     """Get current price for a crypto pair"""
     try:
-        if exchange == "binance":
-            executor = BinanceExecutor()
-        else:
-            executor = BybitExecutor()
+        # Use CoinGecko as fallback for price data (no API key needed)
+        coin_map = {
+            "BTCUSDT": "bitcoin",
+            "ETHUSDT": "ethereum", 
+            "BNBUSDT": "binancecoin",
+            "XRPUSDT": "ripple",
+            "ADAUSDT": "cardano",
+            "SOLUSDT": "solana",
+            "DOGEUSDT": "dogecoin",
+            "DOTUSDT": "polkadot",
+            "MATICUSDT": "matic-network",
+            "LTCUSDT": "litecoin"
+        }
         
-        price = executor.get_price(symbol)
-        return {"symbol": symbol, "price": price, "exchange": exchange}
+        coin_id = coin_map.get(symbol, "bitcoin")
+        
+        async with httpx.AsyncClient() as client:
+            response = await client.get(
+                f"https://api.coingecko.com/api/v3/simple/price?ids={coin_id}&vs_currencies=usd",
+                timeout=10
+            )
+            if response.status_code == 200:
+                data = response.json()
+                price = data.get(coin_id, {}).get("usd")
+                return {"symbol": symbol, "price": price, "exchange": exchange, "source": "coingecko"}
+        
+        return {"symbol": symbol, "price": None, "exchange": exchange}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -3001,18 +3021,41 @@ async def get_crypto_price(symbol: str, exchange: str = "binance"):
 async def get_all_crypto_prices(exchange: str = "binance"):
     """Get prices for all major crypto pairs"""
     try:
-        if exchange == "binance":
-            executor = BinanceExecutor()
-        else:
-            executor = BybitExecutor()
+        # Use CoinGecko for price data
+        coin_map = {
+            "BTCUSDT": "bitcoin",
+            "ETHUSDT": "ethereum",
+            "BNBUSDT": "binancecoin", 
+            "XRPUSDT": "ripple",
+            "ADAUSDT": "cardano",
+            "SOLUSDT": "solana",
+            "DOGEUSDT": "dogecoin",
+            "DOTUSDT": "polkadot",
+            "MATICUSDT": "matic-network",
+            "LTCUSDT": "litecoin"
+        }
         
-        prices = {}
-        for pair in CRYPTO_PAIRS:
-            price = executor.get_price(pair)
-            if price:
-                prices[pair] = price
+        coin_ids = ",".join(coin_map.values())
         
-        return {"exchange": exchange, "prices": prices}
+        async with httpx.AsyncClient() as client:
+            response = await client.get(
+                f"https://api.coingecko.com/api/v3/simple/price?ids={coin_ids}&vs_currencies=usd&include_24hr_change=true",
+                timeout=10
+            )
+            
+            if response.status_code == 200:
+                data = response.json()
+                prices = {}
+                for symbol, coin_id in coin_map.items():
+                    if coin_id in data:
+                        prices[symbol] = {
+                            "price": data[coin_id].get("usd"),
+                            "change_24h": data[coin_id].get("usd_24h_change")
+                        }
+                
+                return {"exchange": exchange, "prices": prices, "source": "coingecko"}
+        
+        return {"exchange": exchange, "prices": {}}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
