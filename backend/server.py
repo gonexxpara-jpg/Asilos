@@ -26,6 +26,10 @@ from execution import (
     BinanceExecutor, BybitExecutor, CryptoTrader, 
     crypto_router, CRYPTO_PAIRS
 )
+from execution.crypto_auto_trader import (
+    CryptoAutoTrader, CryptoSMCAnalyzer, CryptoRiskManager,
+    ALL_CRYPTO_PAIRS, get_crypto_auto_trader
+)
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
