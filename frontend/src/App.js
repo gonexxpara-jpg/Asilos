@@ -1537,23 +1537,21 @@ const TradesPage = ({ store }) => {
         </div>
       </div>
 
-      {/* Signals Observer Panel */}
+      {/* Signals Observer Panel - 300 slots */}
       <div className="bg-gradient-to-r from-blue-900/50 to-purple-900/50 rounded-xl p-4 border border-blue-500/30">
         <div className="flex items-center gap-2 mb-3">
           <Zap className="w-5 h-5 text-yellow-400" />
-          <h2 className="text-lg font-medium text-white">Signal Observer ({signals.length})</h2>
+          <h2 className="text-lg font-medium text-white">Signal Observer ({signals.length}/300)</h2>
           <span className="ml-auto px-2 py-1 bg-green-500/20 text-green-400 text-xs rounded-full animate-pulse">
             LIVE
           </span>
         </div>
-        {signals.length === 0 ? (
-          <p className="text-slate-400 text-sm">No active signals. Generate signals from the Signals tab.</p>
-        ) : (
-          <div className="overflow-x-auto">
+        <div className="bg-slate-800/50 rounded-lg border border-slate-700 overflow-hidden">
+          <div className="overflow-x-auto max-h-80 overflow-y-auto">
             <table className="w-full text-sm">
-              <thead>
+              <thead className="sticky top-0 bg-slate-900">
                 <tr className="text-slate-400 text-xs border-b border-slate-600">
-                  <th className="text-left py-2 px-2 w-12">#</th>
+                  <th className="text-left py-2 px-2 w-14">#</th>
                   <th className="text-left py-2 px-2">Symbol</th>
                   <th className="text-left py-2 px-2">Direction</th>
                   <th className="text-right py-2 px-2">Entry</th>
@@ -1561,38 +1559,63 @@ const TradesPage = ({ store }) => {
                   <th className="text-right py-2 px-2">TP</th>
                   <th className="text-right py-2 px-2">AI Score</th>
                   <th className="text-center py-2 px-2">Confirm</th>
+                  <th className="text-center py-2 px-2">RR</th>
                 </tr>
               </thead>
               <tbody>
-                {signals.slice(0, 20).map((signal, idx) => (
-                  <tr key={signal.id} className="border-b border-slate-700/50 hover:bg-slate-700/30">
-                    <td className="py-2 px-2 text-slate-500 font-mono">{String(idx + 1).padStart(3, '0')}</td>
-                    <td className="py-2 px-2 text-white font-medium">{signal.symbol}</td>
-                    <td className="py-2 px-2">
-                      <span className={`px-2 py-0.5 rounded text-xs font-medium ${
-                        signal.direction === "BUY" ? "bg-green-500/20 text-green-400" : "bg-red-500/20 text-red-400"
-                      }`}>
-                        {signal.direction}
-                      </span>
-                    </td>
-                    <td className="py-2 px-2 text-right text-white font-mono">{signal.entry?.toFixed(5)}</td>
-                    <td className="py-2 px-2 text-right text-red-400 font-mono">{signal.stop_loss?.toFixed(5)}</td>
-                    <td className="py-2 px-2 text-right text-green-400 font-mono">{signal.take_profit?.toFixed(5)}</td>
-                    <td className="py-2 px-2 text-right">
-                      <span className={`font-medium ${signal.ai_score >= 70 ? 'text-green-400' : signal.ai_score >= 50 ? 'text-yellow-400' : 'text-red-400'}`}>
-                        {signal.ai_score}%
-                      </span>
-                    </td>
-                    <td className="py-2 px-2 text-center">
-                      {signal.crt && <span className="px-1 py-0.5 bg-purple-500/20 text-purple-400 text-xs rounded mr-1">CRT</span>}
-                      {signal.tbs && <span className="px-1 py-0.5 bg-blue-500/20 text-blue-400 text-xs rounded">TBS</span>}
-                    </td>
-                  </tr>
-                ))}
+                {Array.from({ length: 300 }, (_, i) => i + 1).map((slot) => {
+                  const signal = signals[slot - 1];
+                  return (
+                    <tr 
+                      key={slot} 
+                      className={`border-b border-slate-700/30 ${signal ? 'bg-slate-800/80 hover:bg-slate-700/50' : 'bg-slate-800/20'}`}
+                    >
+                      <td className="py-1.5 px-2 text-slate-500 font-mono text-xs">{String(slot).padStart(3, '0')}</td>
+                      {signal ? (
+                        <>
+                          <td className="py-1.5 px-2 text-white font-medium">{signal.symbol}</td>
+                          <td className="py-1.5 px-2">
+                            <span className={`px-2 py-0.5 rounded text-xs font-medium ${
+                              signal.direction === "BUY" ? "bg-green-500/20 text-green-400" : "bg-red-500/20 text-red-400"
+                            }`}>
+                              {signal.direction}
+                            </span>
+                          </td>
+                          <td className="py-1.5 px-2 text-right text-white font-mono text-xs">{signal.entry?.toFixed(5)}</td>
+                          <td className="py-1.5 px-2 text-right text-red-400 font-mono text-xs">{signal.stop_loss?.toFixed(5)}</td>
+                          <td className="py-1.5 px-2 text-right text-green-400 font-mono text-xs">{signal.take_profit?.toFixed(5)}</td>
+                          <td className="py-1.5 px-2 text-right">
+                            <span className={`font-medium text-xs ${signal.ai_score >= 70 ? 'text-green-400' : signal.ai_score >= 50 ? 'text-yellow-400' : 'text-red-400'}`}>
+                              {signal.ai_score}%
+                            </span>
+                          </td>
+                          <td className="py-1.5 px-2 text-center">
+                            {signal.crt && <span className="px-1 py-0.5 bg-purple-500/20 text-purple-400 text-xs rounded mr-1">CRT</span>}
+                            {signal.tbs && <span className="px-1 py-0.5 bg-blue-500/20 text-blue-400 text-xs rounded">TBS</span>}
+                          </td>
+                          <td className="py-1.5 px-2 text-center text-yellow-400 font-mono text-xs">
+                            {signal.risk_reward || '—'}:1
+                          </td>
+                        </>
+                      ) : (
+                        <>
+                          <td className="py-1.5 px-2 text-slate-600">—</td>
+                          <td className="py-1.5 px-2 text-slate-600">—</td>
+                          <td className="py-1.5 px-2 text-slate-600 text-right">—</td>
+                          <td className="py-1.5 px-2 text-slate-600 text-right">—</td>
+                          <td className="py-1.5 px-2 text-slate-600 text-right">—</td>
+                          <td className="py-1.5 px-2 text-slate-600 text-right">—</td>
+                          <td className="py-1.5 px-2 text-slate-600 text-center">—</td>
+                          <td className="py-1.5 px-2 text-slate-600 text-center">—</td>
+                        </>
+                      )}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
-        )}
+        </div>
       </div>
 
       {/* Active Trades Table View */}
