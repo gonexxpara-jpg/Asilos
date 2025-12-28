@@ -42,19 +42,28 @@ def generate_token(user_id, role, device_id):
     }, SECRET, algorithm="HS256")
 
 
-def verify_token(token):
+def verify_token(token, device_id=None):
     """Verify JWT token.
     
     Args:
         token: JWT token string
+        device_id: Expected device ID (optional)
         
     Returns:
-        Decoded payload or None if invalid
+        Decoded payload
+        
+    Raises:
+        Exception: If device mismatch or invalid token
     """
     try:
-        return pyjwt.decode(token, SECRET, algorithms=["HS256"])
-    except:
-        return None
+        payload = pyjwt.decode(token, SECRET, algorithms=["HS256"])
+        if device_id and payload["device"] != device_id:
+            raise Exception("DEVICE_MISMATCH")
+        return payload
+    except pyjwt.ExpiredSignatureError:
+        raise Exception("TOKEN_EXPIRED")
+    except pyjwt.InvalidTokenError:
+        raise Exception("INVALID_TOKEN")
 
 
 class AuthHandler:
