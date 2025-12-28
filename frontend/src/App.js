@@ -5289,30 +5289,64 @@ const PoolTradingPage = ({ store }) => {
   const [poolStats, setPoolStats] = useState(null);
   const [investments, setInvestments] = useState([]);
   const [transactions, setTransactions] = useState([]);
+  const [signals, setSignals] = useState([]);
+  const [poolTrades, setPoolTrades] = useState([]);
   const [loading, setLoading] = useState(true);
   const [investAmount, setInvestAmount] = useState("");
   const [tradeMode, setTradeMode] = useState("pool");
   const [activeTab, setActiveTab] = useState("overview");
-
-  const dayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+  const [livePrices, setLivePrices] = useState({});
 
   useEffect(() => {
     loadPoolData();
   }, [store.user?.id]);
 
+  // Simulate live price movement for pool trades
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setLivePrices(prev => {
+        const updated = { ...prev };
+        Object.keys(updated).forEach(id => {
+          const movement = (Math.random() - 0.5) * 0.002;
+          updated[id] = updated[id] * (1 + movement);
+        });
+        return updated;
+      });
+    }, 1500);
+    return () => clearInterval(interval);
+  }, []);
+
   const loadPoolData = async () => {
     setLoading(true);
     try {
-      const [statsRes, investRes, txRes, modeRes] = await Promise.all([
+      const [statsRes, investRes, txRes, modeRes, signalsRes] = await Promise.all([
         axios.get(`${API}/pool/stats`),
         axios.get(`${API}/pool/investments/${store.user?.id}`),
         axios.get(`${API}/pool/transactions/${store.user?.id}?limit=20`),
-        axios.get(`${API}/user/trade-mode/${store.user?.id}`)
+        axios.get(`${API}/user/trade-mode/${store.user?.id}`),
+        axios.get(`${API}/signals`).catch(() => ({ data: { signals: [] } }))
       ]);
       setPoolStats(statsRes.data);
       setInvestments(investRes.data.investments || []);
       setTransactions(txRes.data.transactions || []);
       setTradeMode(modeRes.data.mode || "pool");
+      setSignals(signalsRes.data.signals || []);
+      
+      // Initialize simulated pool trades
+      const mockTrades = (signalsRes.data.signals || []).slice(0, 5).map((s, i) => ({
+        id: s.id,
+        symbol: s.symbol,
+        direction: s.direction,
+        entry: s.entry,
+        lot: 0.01,
+        openTime: new Date(Date.now() - i * 3600000).toISOString()
+      }));
+      setPoolTrades(mockTrades);
+      
+      // Initialize live prices
+      const prices = {};
+      mockTrades.forEach(t => { prices[t.id] = t.entry; });
+      setLivePrices(prices);
     } catch (error) {
       console.error("Error loading pool data:", error);
     }
@@ -5355,8 +5389,16 @@ const PoolTradingPage = ({ store }) => {
     }
   };
 
-  const today = new Date().getDay();
-  const todayIndex = today === 0 ? 6 : today - 1;
+  // Calculate P&L for pool trade
+  const calculatePnL = (trade) => {
+    const currentPrice = livePrices[trade.id] || trade.entry;
+    const priceDiff = trade.direction === 'BUY' 
+      ? currentPrice - trade.entry 
+      : trade.entry - currentPrice;
+    const pnl = priceDiff * (trade.lot || 0.01) * 100000;
+    const pips = priceDiff * 10000;
+    return { pnl, pips, currentPrice };
+  };
 
   if (loading) {
     return (
@@ -5371,6 +5413,14 @@ const PoolTradingPage = ({ store }) => {
     totalCurrent: investments.reduce((sum, i) => sum + (i.current_value || 0), 0),
     totalReturns: investments.reduce((sum, i) => sum + (i.total_returns || 0), 0)
   } : { totalInvested: 0, totalCurrent: 0, totalReturns: 0 };
+
+  // Get today's earned percentage from transactions (only show after trade)
+  const todayReturns = transactions.filter(t => {
+    const txDate = new Date(t.created_at).toDateString();
+    const today = new Date().toDateString();
+    return t.type === 'return' && txDate === today;
+  });
+  const todayEarned = todayReturns.reduce((sum, t) => sum + t.amount, 0);
 
   return (
     <div className="space-y-6">
@@ -5394,7 +5444,7 @@ const PoolTradingPage = ({ store }) => {
           <button onClick={() => handleModeChange("pool")} className={`p-4 rounded-xl border-2 transition-all ${tradeMode === "pool" ? "border-green-500 bg-green-500/10" : "border-slate-600 hover:border-slate-500"}`}>
             <PiggyBank className={`w-8 h-8 mx-auto mb-2 ${tradeMode === "pool" ? "text-green-400" : "text-slate-400"}`} />
             <p className={`font-medium ${tradeMode === "pool" ? "text-green-400" : "text-white"}`}>Pool Trading</p>
-            <p className="text-slate-400 text-xs mt-1">Fixed daily returns based on schedule</p>
+            <p className="text-slate-400 text-xs mt-1">Managed trading with daily returns</p>
           </button>
           <button onClick={() => handleModeChange("live")} className={`p-4 rounded-xl border-2 transition-all ${tradeMode === "live" ? "border-blue-500 bg-blue-500/10" : "border-slate-600 hover:border-slate-500"}`}>
             <BarChart3 className={`w-8 h-8 mx-auto mb-2 ${tradeMode === "live" ? "text-blue-400" : "text-slate-400"}`} />
@@ -5404,7 +5454,7 @@ const PoolTradingPage = ({ store }) => {
         </div>
       </div>
 
-      {/* Stats Cards */}
+      {/* Stats Cards - No daily % shown, only after earnings */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-gradient-to-br from-green-600 to-green-800 rounded-xl p-4 text-white">
           <div className="flex items-center gap-2 mb-2"><Wallet className="w-5 h-5" /><span className="text-white/70 text-sm">My Investment</span></div>
@@ -5419,68 +5469,130 @@ const PoolTradingPage = ({ store }) => {
           <p className="text-2xl font-bold">${summary.totalReturns.toFixed(2)}</p>
         </div>
         <div className="bg-gradient-to-br from-amber-600 to-amber-800 rounded-xl p-4 text-white">
-          <div className="flex items-center gap-2 mb-2"><Percent className="w-5 h-5" /><span className="text-white/70 text-sm">Today's Rate</span></div>
-          <p className="text-2xl font-bold">{poolStats?.today_return_percent || 0}%</p>
+          <div className="flex items-center gap-2 mb-2"><Percent className="w-5 h-5" /><span className="text-white/70 text-sm">Today's Earnings</span></div>
+          <p className="text-2xl font-bold">${todayEarned.toFixed(2)}</p>
+          {todayEarned > 0 && <p className="text-xs text-white/70 mt-1">From {todayReturns.length} trade(s)</p>}
         </div>
       </div>
 
       {/* Tabs */}
       <div className="flex gap-2 border-b border-slate-700 pb-2">
-        {["overview", "invest", "history"].map((tab) => (
+        {["signals", "trades", "invest", "history"].map((tab) => (
           <button key={tab} onClick={() => setActiveTab(tab)} className={`px-4 py-2 rounded-lg font-medium transition-colors ${activeTab === tab ? "bg-blue-600 text-white" : "text-slate-400 hover:text-white hover:bg-slate-800"}`}>
             {tab.charAt(0).toUpperCase() + tab.slice(1)}
           </button>
         ))}
       </div>
 
-      {/* Overview Tab */}
-      {activeTab === "overview" && (
-        <div className="grid lg:grid-cols-2 gap-6">
-          <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
-            <h3 className="text-lg font-medium text-white mb-4 flex items-center gap-2">
-              <Clock className="w-5 h-5 text-blue-400" /> Daily Return Schedule
+      {/* Signals Tab */}
+      {activeTab === "signals" && (
+        <div className="bg-slate-800 rounded-xl p-4 border border-slate-700">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-lg font-medium text-white flex items-center gap-2">
+              <Zap className="w-5 h-5 text-yellow-400" /> Pool Signals
             </h3>
-            <div className="space-y-2">
-              {dayNames.map((day, index) => {
-                const percent = poolStats?.daily_returns?.[day.toLowerCase()] || 0;
-                const isToday = index === todayIndex;
-                return (
-                  <div key={day} className={`flex items-center justify-between p-3 rounded-lg ${isToday ? "bg-green-500/20 border border-green-500/30" : "bg-slate-700/50"}`}>
-                    <span className={`font-medium ${isToday ? "text-green-400" : "text-white"}`}>{day} {isToday && "(Today)"}</span>
-                    <span className={`font-bold ${isToday ? "text-green-400" : "text-blue-400"}`}>+{percent}%</span>
-                  </div>
-                );
-              })}
-            </div>
+            <span className="px-2 py-1 bg-green-500/20 text-green-400 text-xs rounded-full animate-pulse">LIVE</span>
           </div>
-          <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
-            <h3 className="text-lg font-medium text-white mb-4 flex items-center gap-2">
-              <Users className="w-5 h-5 text-purple-400" /> Pool Information
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-slate-400 text-xs border-b border-slate-600">
+                  <th className="text-left py-2 px-2">#</th>
+                  <th className="text-left py-2 px-2">Symbol</th>
+                  <th className="text-left py-2 px-2">Direction</th>
+                  <th className="text-right py-2 px-2">Entry</th>
+                  <th className="text-right py-2 px-2">SL</th>
+                  <th className="text-right py-2 px-2">TP</th>
+                  <th className="text-right py-2 px-2">AI Score</th>
+                </tr>
+              </thead>
+              <tbody>
+                {signals.slice(0, 20).map((signal, idx) => (
+                  <tr key={signal.id} className="border-b border-slate-700/30 hover:bg-slate-700/30">
+                    <td className="py-2 px-2 text-slate-500 font-mono text-xs">{String(idx + 1).padStart(3, '0')}</td>
+                    <td className="py-2 px-2 text-white font-medium">{signal.symbol}</td>
+                    <td className="py-2 px-2">
+                      <span className={`px-2 py-0.5 rounded text-xs font-medium ${signal.direction === "BUY" ? "bg-green-500/20 text-green-400" : "bg-red-500/20 text-red-400"}`}>
+                        {signal.direction}
+                      </span>
+                    </td>
+                    <td className="py-2 px-2 text-right text-white font-mono text-xs">{signal.entry?.toFixed(5)}</td>
+                    <td className="py-2 px-2 text-right text-red-400 font-mono text-xs">{signal.stop_loss?.toFixed(5)}</td>
+                    <td className="py-2 px-2 text-right text-green-400 font-mono text-xs">{signal.take_profit?.toFixed(5)}</td>
+                    <td className="py-2 px-2 text-right">
+                      <span className={`font-medium text-xs ${signal.ai_score >= 70 ? 'text-green-400' : signal.ai_score >= 50 ? 'text-yellow-400' : 'text-red-400'}`}>
+                        {signal.ai_score}%
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Live Trades Tab */}
+      {activeTab === "trades" && (
+        <div className="bg-slate-800 rounded-xl p-4 border border-slate-700">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-lg font-medium text-white flex items-center gap-2">
+              <Target className="w-5 h-5 text-green-400" /> Pool Live Trades
             </h3>
-            <div className="space-y-3">
-              <div className="flex justify-between items-center p-3 bg-slate-700/50 rounded-lg">
-                <span className="text-slate-400">Pool Status</span>
-                <span className={poolStats?.pool_active && !poolStats?.pool_paused ? "text-green-400" : "text-red-400"}>
-                  {poolStats?.pool_active && !poolStats?.pool_paused ? "Active" : "Paused"}
-                </span>
-              </div>
-              <div className="flex justify-between items-center p-3 bg-slate-700/50 rounded-lg">
-                <span className="text-slate-400">Total Pool Value</span>
-                <span className="text-white font-bold">${(poolStats?.total_pool_value || 0).toLocaleString()}</span>
-              </div>
-              <div className="flex justify-between items-center p-3 bg-slate-700/50 rounded-lg">
-                <span className="text-slate-400">Active Investors</span>
-                <span className="text-white font-bold">{poolStats?.unique_investors || 0}</span>
-              </div>
-              <div className="flex justify-between items-center p-3 bg-slate-700/50 rounded-lg">
-                <span className="text-slate-400">Lock Period</span>
-                <span className="text-white">{poolStats?.lock_period_days} days</span>
-              </div>
-              <div className="flex justify-between items-center p-3 bg-slate-700/50 rounded-lg">
-                <span className="text-slate-400">Withdrawal Fee</span>
-                <span className="text-white">{poolStats?.withdrawal_fee_percent}%</span>
-              </div>
-            </div>
+            <span className="text-slate-400 text-xs">Updates every 1.5s</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-slate-400 text-xs border-b border-slate-600">
+                  <th className="text-left py-2 px-2">#</th>
+                  <th className="text-left py-2 px-2">Symbol</th>
+                  <th className="text-left py-2 px-2">Dir</th>
+                  <th className="text-right py-2 px-2">Entry</th>
+                  <th className="text-right py-2 px-2">Current</th>
+                  <th className="text-right py-2 px-2">Pips</th>
+                  <th className="text-right py-2 px-2">P&L</th>
+                  <th className="text-center py-2 px-2">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {poolTrades.length === 0 ? (
+                  <tr>
+                    <td colSpan="8" className="py-8 text-center text-slate-400">No active pool trades</td>
+                  </tr>
+                ) : (
+                  poolTrades.map((trade, idx) => {
+                    const pnlData = calculatePnL(trade);
+                    return (
+                      <tr key={trade.id} className={`border-b border-slate-700/30 ${pnlData.pnl >= 0 ? 'bg-green-900/10' : 'bg-red-900/10'}`}>
+                        <td className="py-2 px-2 text-slate-500 font-mono text-xs">{String(idx + 1).padStart(3, '0')}</td>
+                        <td className="py-2 px-2 text-white font-medium">{trade.symbol}</td>
+                        <td className="py-2 px-2">
+                          <span className={`px-2 py-0.5 rounded text-xs font-medium ${trade.direction === "BUY" ? "bg-green-500/20 text-green-400" : "bg-red-500/20 text-red-400"}`}>
+                            {trade.direction === "BUY" ? "↑ BUY" : "↓ SELL"}
+                          </span>
+                        </td>
+                        <td className="py-2 px-2 text-right text-slate-400 font-mono text-xs">{trade.entry?.toFixed(5)}</td>
+                        <td className={`py-2 px-2 text-right font-mono text-xs ${pnlData.pnl >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                          {pnlData.currentPrice?.toFixed(5)} {pnlData.pnl >= 0 ? '▲' : '▼'}
+                        </td>
+                        <td className={`py-2 px-2 text-right font-mono text-xs ${pnlData.pips >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                          {pnlData.pips >= 0 ? '+' : ''}{pnlData.pips?.toFixed(1)}
+                        </td>
+                        <td className={`py-2 px-2 text-right font-mono text-xs font-bold ${pnlData.pnl >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                          {pnlData.pnl >= 0 ? '+' : ''}${pnlData.pnl?.toFixed(2)}
+                        </td>
+                        <td className="py-2 px-2 text-center">
+                          <span className={`px-2 py-0.5 text-xs rounded-full ${pnlData.pnl >= 0 ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'}`}>
+                            {pnlData.pnl >= 0 ? '🟢 PROFIT' : '🔴 LOSS'}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
@@ -5497,8 +5609,8 @@ const PoolTradingPage = ({ store }) => {
                 <label className="block text-slate-400 text-sm mb-2">Amount to Invest (USD)</label>
                 <input type="number" value={investAmount} onChange={(e) => setInvestAmount(e.target.value)} placeholder={`Min: $${poolStats?.min_deposit || 100}`} className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-3" />
               </div>
-              <div className="p-4 bg-slate-700/50 rounded-lg space-y-2">
-                <div className="flex justify-between"><span className="text-slate-400">Est. Daily Return</span><span className="text-green-400">+${((parseFloat(investAmount) || 0) * (poolStats?.today_return_percent || 2) / 100).toFixed(2)}</span></div>
+              <div className="p-4 bg-slate-700/50 rounded-lg">
+                <p className="text-slate-400 text-sm">Your capital will be traded by our expert pool managers. Daily returns are credited automatically.</p>
               </div>
               <button onClick={handleInvest} disabled={!investAmount || parseFloat(investAmount) < (poolStats?.min_deposit || 100)} className="w-full py-3 bg-green-600 hover:bg-green-700 disabled:bg-slate-600 text-white font-medium rounded-lg">
                 Invest Now
@@ -5548,6 +5660,27 @@ const PoolTradingPage = ({ store }) => {
                 <div key={tx.id} className="flex items-center justify-between p-3 bg-slate-700/50 rounded-lg">
                   <div className="flex items-center gap-3">
                     <div className={`p-2 rounded-lg ${tx.type === "deposit" ? "bg-green-500/20" : tx.type === "return" ? "bg-blue-500/20" : "bg-red-500/20"}`}>
+                      {tx.type === "deposit" ? <Upload className="w-4 h-4 text-green-400" /> : 
+                       tx.type === "return" ? <TrendingUp className="w-4 h-4 text-blue-400" /> : 
+                       <Download className="w-4 h-4 text-red-400" />}
+                    </div>
+                    <div>
+                      <p className="text-white font-medium capitalize">{tx.type}</p>
+                      <p className="text-slate-400 text-xs">{tx.description}</p>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <p className={`font-bold ${tx.type === "return" || tx.type === "deposit" ? "text-green-400" : "text-red-400"}`}>
+                      {tx.type === "return" || tx.type === "deposit" ? "+" : "-"}${Math.abs(tx.amount).toFixed(2)}
+                    </p>
+                    <p className="text-slate-500 text-xs">{new Date(tx.created_at).toLocaleDateString()}</p>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
                       {tx.type === "deposit" ? <ArrowDownRight className="w-4 h-4 text-green-400" /> : tx.type === "return" ? <TrendingUp className="w-4 h-4 text-blue-400" /> : <ArrowUpRight className="w-4 h-4 text-red-400" />}
                     </div>
                     <div>
