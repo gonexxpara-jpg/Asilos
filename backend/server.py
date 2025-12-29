@@ -1200,10 +1200,11 @@ mt5_handler = MT5Handler()
 
 # ============ REFERRAL SYSTEM ============
 
+# Legacy referral levels (for backward compatibility with trading profits)
 REFERRAL_LEVELS = {1: 10, 2: 5, 3: 3, 4: 2, 5: 1, 6: 1, 7: 0.5, 8: 0.5, 9: 0.25, 10: 0.25}
 
 async def calculate_referral_rewards(profit: float, user_id: str) -> Dict[str, float]:
-    """Calculate rewards for referral chain (10 levels)"""
+    """Calculate rewards for referral chain (10 levels) - Legacy for trading profits"""
     rewards = {}
     current_user_id = user_id
     
@@ -1222,6 +1223,171 @@ async def calculate_referral_rewards(profit: float, user_id: str) -> Dict[str, f
         current_user_id = referrer["id"]
     
     return rewards
+
+async def calculate_subscription_commission(subscription_amount: float, user_id: str) -> Dict[str, float]:
+    """Calculate commission for subscription referral chain (10% total across 10 levels)"""
+    commissions = {}
+    current_user_id = user_id
+    
+    for level in range(1, 11):
+        user = await db.users.find_one({"id": current_user_id})
+        if not user or not user.get("referred_by"):
+            break
+        
+        referrer = await db.users.find_one({"referral_code": user["referred_by"]})
+        if not referrer:
+            break
+        
+        # Only pay commission to referrers who have an active subscription
+        referrer_sub = await db.subscriptions.find_one({
+            "user_id": referrer["id"], 
+            "status": "active",
+            "tier": {"$ne": "free"}
+        })
+        
+        if referrer_sub:
+            commission_percent = SUBSCRIPTION_REFERRAL_LEVELS.get(level, 0)
+            commission_amount = subscription_amount * (commission_percent / 100)
+            commissions[referrer["id"]] = {
+                "amount": commission_amount,
+                "level": level,
+                "percent": commission_percent
+            }
+        
+        current_user_id = referrer["id"]
+    
+    return commissions
+
+async def calculate_pool_investment_commission(investment_amount: float, user_id: str) -> Dict[str, float]:
+    """Calculate commission for pool investment referral chain (2% total across 10 levels)"""
+    commissions = {}
+    current_user_id = user_id
+    
+    for level in range(1, 11):
+        user = await db.users.find_one({"id": current_user_id})
+        if not user or not user.get("referred_by"):
+            break
+        
+        referrer = await db.users.find_one({"referral_code": user["referred_by"]})
+        if not referrer:
+            break
+        
+        commission_percent = POOL_REFERRAL_LEVELS.get(level, 0)
+        commission_amount = investment_amount * (commission_percent / 100)
+        commissions[referrer["id"]] = {
+            "amount": commission_amount,
+            "level": level,
+            "percent": commission_percent
+        }
+        
+        current_user_id = referrer["id"]
+    
+    return commissions
+
+async def pay_referral_commissions(commissions: Dict[str, dict], source: str, source_id: str):
+    """Pay out referral commissions to referrers"""
+    for referrer_id, commission_data in commissions.items():
+        amount = commission_data["amount"]
+        if amount > 0:
+            # Add to referrer's reward balance
+            await db.users.update_one(
+                {"id": referrer_id},
+                {"$inc": {"reward": amount}}
+            )
+            
+            # Record commission transaction
+            await db.commission_transactions.insert_one({
+                "id": str(uuid.uuid4()),
+                "referrer_id": referrer_id,
+                "source": source,  # "subscription" or "pool_investment"
+                "source_id": source_id,
+                "amount": amount,
+                "level": commission_data["level"],
+                "percent": commission_data["percent"],
+                "created_at": datetime.now(timezone.utc).isoformat()
+            })
+
+async def get_user_subscription(user_id: str) -> Optional[dict]:
+    """Get user's active subscription"""
+    subscription = await db.subscriptions.find_one({
+        "user_id": user_id,
+        "status": "active"
+    }, {"_id": 0})
+    
+    if subscription:
+        # Check if expired
+        expires_at = datetime.fromisoformat(subscription["expires_at"].replace("Z", "+00:00")) if isinstance(subscription["expires_at"], str) else subscription["expires_at"]
+        if expires_at < datetime.now(timezone.utc):
+            # Mark as expired
+            await db.subscriptions.update_one(
+                {"id": subscription["id"]},
+                {"$set": {"status": "expired"}}
+            )
+            return None
+        
+        # Reset daily trade count if new day
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        if subscription.get("last_trade_date") != today:
+            await db.subscriptions.update_one(
+                {"id": subscription["id"]},
+                {"$set": {"trades_today": 0, "last_trade_date": today}}
+            )
+            subscription["trades_today"] = 0
+    
+    return subscription
+
+async def check_bot_access(user_id: str) -> dict:
+    """Check if user has bot access based on subscription"""
+    subscription = await get_user_subscription(user_id)
+    
+    if not subscription:
+        return {
+            "has_access": False,
+            "reason": "No active subscription",
+            "tier": "free",
+            "upgrade_required": True
+        }
+    
+    tier = subscription.get("tier", "free")
+    tier_config = SUBSCRIPTION_TIERS.get(tier, SUBSCRIPTION_TIERS["free"])
+    
+    if not tier_config.get("bot_access"):
+        return {
+            "has_access": False,
+            "reason": "Your subscription tier does not include bot access",
+            "tier": tier,
+            "upgrade_required": True
+        }
+    
+    # Check daily trade limit
+    max_trades = tier_config.get("max_trades_per_day", 0)
+    if max_trades != -1 and subscription.get("trades_today", 0) >= max_trades:
+        return {
+            "has_access": False,
+            "reason": f"Daily trade limit reached ({max_trades} trades/day)",
+            "tier": tier,
+            "trades_today": subscription.get("trades_today", 0),
+            "max_trades": max_trades,
+            "upgrade_required": True
+        }
+    
+    return {
+        "has_access": True,
+        "tier": tier,
+        "tier_name": tier_config.get("name"),
+        "trades_today": subscription.get("trades_today", 0),
+        "max_trades": max_trades,
+        "allowed_pairs": tier_config.get("allowed_pairs", []),
+        "priority_signals": tier_config.get("priority_signals", False)
+    }
+
+async def increment_trade_count(user_id: str):
+    """Increment user's daily trade count"""
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    await db.subscriptions.update_one(
+        {"user_id": user_id, "status": "active"},
+        {"$inc": {"trades_today": 1}, "$set": {"last_trade_date": today}}
+    )
 
 # ============ API ENDPOINTS ============
 
