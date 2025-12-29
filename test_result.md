@@ -232,9 +232,22 @@ frontend:
 
 metadata:
   created_by: "testing_agent"
-  version: "5.0"
-  test_sequence: 2
+  version: "6.0"
+  test_sequence: 3
   run_ui: false
+
+refactoring:
+  - task: "User Settings Page Fix"
+    implemented: true
+    working: true
+    file: "/app/frontend/src/App.js"
+    description: "Created UserSettingsPage component to replace incorrect SettingsPage. Now shows profile info, change password, and withdrawal wallet settings."
+    
+  - task: "CryptoTradingPage Extraction"
+    implemented: true
+    working: true
+    file: "/app/frontend/src/pages/CryptoTradingPage.jsx"
+    description: "Extracted 815-line CryptoTradingPage component from App.js into separate file. Reduced App.js from 6998 to 6473 lines."
 
 test_plan:
   current_focus:
