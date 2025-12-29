@@ -4323,6 +4323,102 @@ const ForexTradingPage = ({ store }) => {
           </div>
         </div>
       )}
+
+      {/* Money Management Settings Modal */}
+      {showSettingsModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <div className="bg-slate-800 rounded-xl p-6 w-full max-w-lg border border-slate-700 max-h-[90vh] overflow-y-auto">
+            <h2 className="text-xl font-bold text-white mb-4 flex items-center gap-2">
+              <Shield className="w-5 h-5 text-blue-400" />
+              Money Management Settings
+            </h2>
+            <div className="space-y-4">
+              <div className="bg-slate-700/50 rounded-lg p-4">
+                <h3 className="text-white font-medium mb-3">Risk Control</h3>
+                <div className="space-y-3">
+                  <div>
+                    <label className="text-slate-400 text-sm">Risk Per Trade: {autoSettings.risk_per_trade}%</label>
+                    <input type="range" min="0.5" max="5" step="0.5" value={autoSettings.risk_per_trade}
+                      onChange={(e) => setAutoSettings({...autoSettings, risk_per_trade: parseFloat(e.target.value)})}
+                      className="w-full mt-1" />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 text-sm">Max Positions: {autoSettings.max_positions}</label>
+                    <input type="range" min="1" max="10" value={autoSettings.max_positions}
+                      onChange={(e) => setAutoSettings({...autoSettings, max_positions: parseInt(e.target.value)})}
+                      className="w-full mt-1" />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 text-sm">Max Daily Loss: {autoSettings.max_daily_loss}%</label>
+                    <input type="range" min="1" max="10" step="0.5" value={autoSettings.max_daily_loss}
+                      onChange={(e) => setAutoSettings({...autoSettings, max_daily_loss: parseFloat(e.target.value)})}
+                      className="w-full mt-1" />
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-slate-700/50 rounded-lg p-4">
+                <h3 className="text-white font-medium mb-3">Trade Management</h3>
+                <div className="space-y-3">
+                  <div>
+                    <label className="text-slate-400 text-sm">Min Risk:Reward: {autoSettings.min_rr_ratio}:1</label>
+                    <input type="range" min="1" max="5" step="0.5" value={autoSettings.min_rr_ratio}
+                      onChange={(e) => setAutoSettings({...autoSettings, min_rr_ratio: parseFloat(e.target.value)})}
+                      className="w-full mt-1" />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 text-sm">Break-Even at: {autoSettings.breakeven_rr}R profit</label>
+                    <input type="range" min="0.5" max="3" step="0.5" value={autoSettings.breakeven_rr}
+                      onChange={(e) => setAutoSettings({...autoSettings, breakeven_rr: parseFloat(e.target.value)})}
+                      className="w-full mt-1" />
+                    <p className="text-xs text-slate-500 mt-1">Move SL to entry when position reaches this profit</p>
+                  </div>
+                  <div>
+                    <label className="text-slate-400 text-sm">Trailing Stop Activation: {autoSettings.trailing_activation}R</label>
+                    <input type="range" min="1" max="5" step="0.5" value={autoSettings.trailing_activation}
+                      onChange={(e) => setAutoSettings({...autoSettings, trailing_activation: parseFloat(e.target.value)})}
+                      className="w-full mt-1" />
+                    <p className="text-xs text-slate-500 mt-1">Start trailing stop when profit reaches this level</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-slate-700/50 rounded-lg p-4">
+                <h3 className="text-white font-medium mb-3">Signal Filters</h3>
+                <div className="space-y-3">
+                  <div>
+                    <label className="text-slate-400 text-sm">Min AI Score: {autoSettings.ai_threshold}%</label>
+                    <input type="range" min="50" max="95" value={autoSettings.ai_threshold}
+                      onChange={(e) => setAutoSettings({...autoSettings, ai_threshold: parseInt(e.target.value)})}
+                      className="w-full mt-1" />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input type="checkbox" checked={autoSettings.session_filter}
+                      onChange={(e) => setAutoSettings({...autoSettings, session_filter: e.target.checked})}
+                      className="rounded" />
+                    <label className="text-slate-400 text-sm">Trade Only During Active Sessions (London/NY)</label>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg p-3">
+                <p className="text-blue-400 text-sm">
+                  <strong>SMC Strategies:</strong> BOS, CHoCH, Order Blocks, FVG, Liquidity Sweeps, CRT Displacement, TBS Confirmation
+                </p>
+              </div>
+
+              <div className="flex gap-2">
+                <button onClick={() => setShowSettingsModal(false)}
+                  className="flex-1 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-lg">Cancel</button>
+                <button onClick={saveAutoSettings} disabled={loading}
+                  className="flex-1 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg">
+                  {loading ? "Saving..." : "Save Settings"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
