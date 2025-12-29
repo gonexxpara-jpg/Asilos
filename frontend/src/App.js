@@ -196,6 +196,38 @@ const api = {
   disconnectMt5: () => axios.post(`${API}/mt5/disconnect`),
   updateWithdrawalWallet: (walletAddress, network) =>
     axios.put(`${API}/user/withdrawal-wallet?wallet_address=${walletAddress}&network=${network}`),
+  
+  // Subscription APIs
+  getSubscriptionTiers: () => axios.get(`${API}/subscriptions/tiers`),
+  getMySubscription: () => axios.get(`${API}/subscriptions/my`),
+  subscribe: (tier, billingCycle, txHash) =>
+    axios.post(`${API}/subscriptions/subscribe?tier=${tier}&billing_cycle=${billingCycle}${txHash ? `&tx_hash=${txHash}` : ""}`),
+  checkBotAccess: () => axios.get(`${API}/subscriptions/check-access`),
+  getSubscriptionHistory: () => axios.get(`${API}/subscriptions/history`),
+  
+  // Broker APIs
+  getSupportedBrokers: () => axios.get(`${API}/brokers/supported`),
+  saveBrokerCredentials: (broker, apiKey, apiSecret, accountId, server, testnet) =>
+    axios.post(`${API}/brokers/credentials?broker=${broker}&api_key=${apiKey}&api_secret=${apiSecret}${accountId ? `&account_id=${accountId}` : ""}${server ? `&server=${server}` : ""}&testnet=${testnet}`),
+  getBrokerCredentials: () => axios.get(`${API}/brokers/credentials`),
+  deleteBrokerCredentials: (broker) => axios.delete(`${API}/brokers/credentials/${broker}`),
+  
+  // Forex APIs
+  getForexPairs: () => axios.get(`${API}/forex/pairs`),
+  executeForexTrade: (userId, symbol, direction, volume, broker, orderType, stopLoss, takeProfit) =>
+    axios.post(`${API}/forex/trade/${userId}?symbol=${symbol}&direction=${direction}&volume=${volume}&broker=${broker}&order_type=${orderType}${stopLoss ? `&stop_loss=${stopLoss}` : ""}${takeProfit ? `&take_profit=${takeProfit}` : ""}`),
+  getForexPositions: (userId, broker) => axios.get(`${API}/forex/positions/${userId}?broker=${broker}`),
+  closeForexPosition: (userId, positionId, broker) =>
+    axios.post(`${API}/forex/close-position/${userId}?position_id=${positionId}&broker=${broker}`),
+  getForexAccount: (userId, broker) => axios.get(`${API}/forex/account/${userId}?broker=${broker}`),
+  getForexTrades: (userId) => axios.get(`${API}/forex/trades/${userId}`),
+  
+  // Admin Subscription APIs
+  adminGetSubscriptions: (status) => axios.get(`${API}/admin/subscriptions${status ? `?status=${status}` : ""}`),
+  adminGetSubscriptionPayments: (status) => axios.get(`${API}/admin/subscription-payments${status ? `?status=${status}` : ""}`),
+  adminConfirmSubscriptionPayment: (paymentId, txHash) =>
+    axios.post(`${API}/subscriptions/confirm-payment/${paymentId}?tx_hash=${txHash}`),
+  adminGetCommissionStats: () => axios.get(`${API}/admin/commission-stats`),
 };
 
 // Components
