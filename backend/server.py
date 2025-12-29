@@ -2420,7 +2420,7 @@ async def get_withdrawal_settings():
 
 @api_router.post("/withdrawals/request")
 async def create_withdrawal(amount: float, wallet_address: str, network: str = "TRC20", user: dict = Depends(require_user)):
-    """Create a withdrawal request"""
+    """Create a withdrawal request - Only real trading profits can be withdrawn"""
     # Get settings
     settings = await db.platform_settings.find_one({"id": "platform_settings"})
     min_withdrawal = settings.get("min_withdrawal", 10) if settings else 10
@@ -2435,12 +2435,64 @@ async def create_withdrawal(amount: float, wallet_address: str, network: str = "
     fee = (amount * fee_percent / 100) + fee_fixed
     total_deduct = amount + fee
     
-    # Check balance (from reward + profit)
-    available = user.get("reward", 0) + user.get("profit", 0)
-    if total_deduct > available:
-        raise HTTPException(status_code=400, detail=f"Insufficient balance. Available: ${available:.2f}")
+    # Get user's real (non-mock) trading profits
+    # Real profit comes from:
+    # 1. Closed trades with testnet=False
+    # 2. Real pool trading profits
+    # 3. Referral commissions (always real)
     
-    # Deduct from user
+    # Calculate real profit from actual closed trades (non-testnet)
+    real_forex_trades = await db.forex_trades.find({
+        "user_id": user["id"],
+        "status": "closed",
+        "testnet": False
+    }).to_list(10000)
+    real_forex_profit = sum(t.get("pnl", 0) for t in real_forex_trades if t.get("pnl", 0) > 0)
+    
+    real_crypto_trades = await db.crypto_trades.find({
+        "user_id": user["id"],
+        "status": "closed",
+        "testnet": False
+    }).to_list(10000)
+    real_crypto_profit = sum(t.get("pnl", 0) for t in real_crypto_trades if t.get("pnl", 0) > 0)
+    
+    # Get real pool profits (pool trading is always real money)
+    pool_investments = await db.pool_investments.find({
+        "user_id": user["id"],
+        "status": {"$in": ["active", "withdrawn"]}
+    }).to_list(1000)
+    real_pool_profit = sum(max(0, inv.get("current_value", 0) - inv.get("capital", 0)) for inv in pool_investments)
+    
+    # Referral rewards are always withdrawable (real money from commissions)
+    referral_rewards = user.get("reward", 0)
+    
+    # Calculate total real withdrawable balance
+    real_trading_profit = real_forex_profit + real_crypto_profit + real_pool_profit
+    real_withdrawable = real_trading_profit + referral_rewards
+    
+    # Get user's total mock/demo profit for information
+    mock_forex_trades = await db.forex_trades.find({
+        "user_id": user["id"],
+        "status": "closed",
+        "testnet": True
+    }).to_list(10000)
+    mock_profit = sum(t.get("pnl", 0) for t in mock_forex_trades if t.get("pnl", 0) > 0)
+    
+    mock_crypto_trades = await db.crypto_trades.find({
+        "user_id": user["id"],
+        "status": "closed",
+        "testnet": True
+    }).to_list(10000)
+    mock_profit += sum(t.get("pnl", 0) for t in mock_crypto_trades if t.get("pnl", 0) > 0)
+    
+    # Check if withdrawal amount exceeds real balance
+    if total_deduct > real_withdrawable:
+        raise HTTPException(
+            status_code=400, 
+            detail=f"Insufficient real funds. Real withdrawable: ${real_withdrawable:.2f} (Trading: ${real_trading_profit:.2f}, Referrals: ${referral_rewards:.2f}). Mock/demo profits (${mock_profit:.2f}) cannot be withdrawn."
+        )
+    
+    # Deduct from user - prioritize referral rewards first
     remaining = total_deduct
     updates = {}
     
@@ -2467,13 +2519,78 @@ async def create_withdrawal(amount: float, wallet_address: str, network: str = "
     withdrawal_dict = withdrawal.model_dump()
     withdrawal_dict["created_at"] = withdrawal_dict["created_at"].isoformat()
     withdrawal_dict["fee"] = fee
+    withdrawal_dict["source_breakdown"] = {
+        "real_trading_profit": real_trading_profit,
+        "referral_rewards": referral_rewards,
+        "mock_profit_excluded": mock_profit
+    }
     await db.withdrawals.insert_one(withdrawal_dict)
     
     return {
         "success": True,
         "withdrawal": withdrawal_dict,
         "fee": fee,
-        "net_amount": amount
+        "net_amount": amount,
+        "real_balance_remaining": real_withdrawable - total_deduct
+    }
+
+@api_router.get("/withdrawals/real-balance")
+async def get_real_withdrawable_balance(user: dict = Depends(require_user)):
+    """Get user's real (non-mock) withdrawable balance"""
+    # Calculate real profit from actual closed trades (non-testnet)
+    real_forex_trades = await db.forex_trades.find({
+        "user_id": user["id"],
+        "status": "closed",
+        "testnet": False
+    }).to_list(10000)
+    real_forex_profit = sum(t.get("pnl", 0) for t in real_forex_trades if t.get("pnl", 0) > 0)
+    
+    real_crypto_trades = await db.crypto_trades.find({
+        "user_id": user["id"],
+        "status": "closed",
+        "testnet": False
+    }).to_list(10000)
+    real_crypto_profit = sum(t.get("pnl", 0) for t in real_crypto_trades if t.get("pnl", 0) > 0)
+    
+    # Pool profits
+    pool_investments = await db.pool_investments.find({
+        "user_id": user["id"],
+        "status": {"$in": ["active", "withdrawn"]}
+    }).to_list(1000)
+    real_pool_profit = sum(max(0, inv.get("current_value", 0) - inv.get("capital", 0)) for inv in pool_investments)
+    
+    # Referral rewards
+    referral_rewards = user.get("reward", 0)
+    
+    # Mock profits (for display only)
+    mock_forex = await db.forex_trades.find({
+        "user_id": user["id"],
+        "status": "closed",
+        "testnet": True
+    }).to_list(10000)
+    mock_forex_profit = sum(t.get("pnl", 0) for t in mock_forex if t.get("pnl", 0) > 0)
+    
+    mock_crypto = await db.crypto_trades.find({
+        "user_id": user["id"],
+        "status": "closed",
+        "testnet": True
+    }).to_list(10000)
+    mock_crypto_profit = sum(t.get("pnl", 0) for t in mock_crypto if t.get("pnl", 0) > 0)
+    
+    return {
+        "real_withdrawable": real_forex_profit + real_crypto_profit + real_pool_profit + referral_rewards,
+        "breakdown": {
+            "real_forex_profit": round(real_forex_profit, 2),
+            "real_crypto_profit": round(real_crypto_profit, 2),
+            "real_pool_profit": round(real_pool_profit, 2),
+            "referral_rewards": round(referral_rewards, 2)
+        },
+        "mock_profits_not_withdrawable": {
+            "mock_forex_profit": round(mock_forex_profit, 2),
+            "mock_crypto_profit": round(mock_crypto_profit, 2),
+            "total_mock": round(mock_forex_profit + mock_crypto_profit, 2)
+        },
+        "message": "Only real trading profits and referral rewards can be withdrawn. Demo/testnet profits are not withdrawable."
     }
 
 @api_router.get("/withdrawals/history")
