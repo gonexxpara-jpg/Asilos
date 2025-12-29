@@ -4081,6 +4081,8 @@ function App() {
     switch (activeTab) {
       case "dashboard":
         return <DashboardPage store={store} refreshData={refreshData} />;
+      case "subscription":
+        return <SubscriptionPage store={store} />;
       case "bot":
         return <BotPage store={store} />;
       case "signals":
@@ -4095,6 +4097,8 @@ function App() {
         return <PoolTradingPage store={store} />;
       case "crypto":
         return <CryptoTradingPage store={store} />;
+      case "forex":
+        return <ForexTradingPage store={store} />;
       case "referrals":
         return <ReferralsPage store={store} />;
       case "licenses":
@@ -4118,6 +4122,8 @@ function App() {
         return <AdminWithdrawalsPage store={store} />;
       case "admin-payments":
         return <AdminPaymentsPage store={store} />;
+      case "admin-subscriptions":
+        return <AdminSubscriptionsPage store={store} />;
       case "admin-landing":
         return <AdminLandingPage store={store} />;
       case "admin-rankings":
