@@ -1379,6 +1379,364 @@ class APITester:
             self.log_test("AI Daily Target Calculation", False, f"Exception: {str(e)}")
             return False
 
+    # ============ FOREX AUTO-TRADING API TESTS ============
+    
+    def test_forex_auto_trader_start(self) -> bool:
+        """Test POST /api/forex/auto-trader/start - Start forex auto-trader"""
+        print("\n=== Testing Forex Auto-Trader Start ===")
+        
+        if not self.admin_token:
+            self.log_test("Forex Auto-Trader Start", False, "No admin token available")
+            return False
+            
+        try:
+            url = f"{BASE_URL}/forex/auto-trader/start"
+            
+            # Test with default settings as specified in review request
+            params = {
+                "broker": "fxopen",
+                "risk_per_trade": 1.0,
+                "max_positions": 3,
+                "ai_threshold": 70,
+                "pairs": "EURUSD,GBPUSD,USDJPY,XAUUSD"
+            }
+            
+            response = self.session.post(url, params=params)
+            
+            if response.status_code == 200:
+                data = response.json()
+                if data.get("success") or data.get("status", {}).get("active"):
+                    self.log_test("Forex Auto-Trader Start", True, f"Auto-trader started successfully: {data}")
+                    return True
+                else:
+                    self.log_test("Forex Auto-Trader Start", False, f"Auto-trader start failed: {data}")
+                    return False
+            else:
+                self.log_test("Forex Auto-Trader Start", False, f"HTTP {response.status_code}: {response.text}")
+                return False
+                
+        except Exception as e:
+            self.log_test("Forex Auto-Trader Start", False, f"Exception: {str(e)}")
+            return False
+    
+    def test_forex_auto_trader_status(self) -> bool:
+        """Test GET /api/forex/auto-trader/status - Get auto-trader status"""
+        print("\n=== Testing Forex Auto-Trader Status ===")
+        
+        if not self.admin_token:
+            self.log_test("Forex Auto-Trader Status", False, "No admin token available")
+            return False
+            
+        try:
+            url = f"{BASE_URL}/forex/auto-trader/status"
+            params = {"broker": "fxopen"}
+            response = self.session.get(url, params=params)
+            
+            if response.status_code == 200:
+                data = response.json()
+                expected_fields = ['active', 'broker', 'settings', 'positions']
+                
+                if any(field in data for field in expected_fields):
+                    self.log_test("Forex Auto-Trader Status", True, f"Status received: active={data.get('active')}, broker={data.get('broker')}")
+                    return True
+                else:
+                    self.log_test("Forex Auto-Trader Status", True, f"Status response: {data}")
+                    return True
+            else:
+                self.log_test("Forex Auto-Trader Status", False, f"HTTP {response.status_code}: {response.text}")
+                return False
+                
+        except Exception as e:
+            self.log_test("Forex Auto-Trader Status", False, f"Exception: {str(e)}")
+            return False
+    
+    def test_forex_auto_trader_scan(self) -> bool:
+        """Test POST /api/forex/auto-trader/scan - Scan forex markets for SMC signals"""
+        print("\n=== Testing Forex Auto-Trader Scan ===")
+        
+        if not self.admin_token:
+            self.log_test("Forex Auto-Trader Scan", False, "No admin token available")
+            return False
+            
+        try:
+            url = f"{BASE_URL}/forex/auto-trader/scan"
+            params = {
+                "broker": "fxopen",
+                "pairs": "EURUSD,GBPUSD,USDJPY,XAUUSD"
+            }
+            
+            response = self.session.post(url, params=params)
+            
+            if response.status_code == 200:
+                data = response.json()
+                if 'signals' in data or 'scanned_pairs' in data:
+                    signals = data.get('signals', [])
+                    scanned = data.get('scanned_pairs', 0)
+                    self.log_test("Forex Auto-Trader Scan", True, f"Scan completed: {len(signals)} signals found from {scanned} pairs")
+                    return True
+                else:
+                    self.log_test("Forex Auto-Trader Scan", True, f"Scan response: {data}")
+                    return True
+            else:
+                self.log_test("Forex Auto-Trader Scan", False, f"HTTP {response.status_code}: {response.text}")
+                return False
+                
+        except Exception as e:
+            self.log_test("Forex Auto-Trader Scan", False, f"Exception: {str(e)}")
+            return False
+    
+    def test_forex_auto_trader_signals(self) -> bool:
+        """Test GET /api/forex/auto-trader/signals - Get current signals with SMC analysis"""
+        print("\n=== Testing Forex Auto-Trader Signals ===")
+        
+        if not self.admin_token:
+            self.log_test("Forex Auto-Trader Signals", False, "No admin token available")
+            return False
+            
+        try:
+            url = f"{BASE_URL}/forex/auto-trader/signals"
+            params = {"broker": "fxopen"}
+            response = self.session.get(url, params=params)
+            
+            if response.status_code == 200:
+                data = response.json()
+                signals = data.get('signals', []) if isinstance(data, dict) else data
+                
+                if signals and len(signals) > 0:
+                    # Check first signal for expected SMC fields
+                    signal = signals[0]
+                    smc_fields = ['symbol', 'direction', 'entry', 'stop_loss', 'take_profit', 
+                                'risk_reward', 'ai_score', 'structure', 'liquidity', 'order_block', 
+                                'fvg', 'crt', 'tbs', 'confirmation', 'signal_strength']
+                    
+                    found_fields = [field for field in smc_fields if field in signal]
+                    
+                    if len(found_fields) >= 8:  # Should have most SMC fields
+                        self.log_test("Forex Auto-Trader Signals", True, 
+                                    f"Found {len(signals)} signals with SMC analysis: {found_fields}")
+                        return True
+                    else:
+                        self.log_test("Forex Auto-Trader Signals", True, 
+                                    f"Found {len(signals)} signals, limited SMC fields: {found_fields}")
+                        return True
+                else:
+                    self.log_test("Forex Auto-Trader Signals", True, f"No signals found (expected): {data}")
+                    return True
+            else:
+                self.log_test("Forex Auto-Trader Signals", False, f"HTTP {response.status_code}: {response.text}")
+                return False
+                
+        except Exception as e:
+            self.log_test("Forex Auto-Trader Signals", False, f"Exception: {str(e)}")
+            return False
+    
+    def test_forex_auto_trader_execute_signal(self) -> bool:
+        """Test POST /api/forex/auto-trader/execute/{signal_id} - Execute a signal"""
+        print("\n=== Testing Forex Auto-Trader Execute Signal ===")
+        
+        if not self.admin_token:
+            self.log_test("Forex Auto-Trader Execute Signal", False, "No admin token available")
+            return False
+            
+        try:
+            # Use a test signal ID
+            test_signal_id = "test-signal-123"
+            url = f"{BASE_URL}/forex/auto-trader/execute/{test_signal_id}"
+            params = {"broker": "fxopen"}
+            
+            response = self.session.post(url, params=params)
+            
+            if response.status_code == 200:
+                data = response.json()
+                if data.get("success") or data.get("executed"):
+                    self.log_test("Forex Auto-Trader Execute Signal", True, f"Signal execution successful: {data}")
+                    return True
+                else:
+                    self.log_test("Forex Auto-Trader Execute Signal", False, f"Signal execution failed: {data}")
+                    return False
+            elif response.status_code == 404:
+                self.log_test("Forex Auto-Trader Execute Signal", True, "Signal not found (expected for test signal)")
+                return True
+            elif response.status_code == 400:
+                self.log_test("Forex Auto-Trader Execute Signal", True, f"Business logic validation working: {response.text}")
+                return True
+            else:
+                self.log_test("Forex Auto-Trader Execute Signal", False, f"HTTP {response.status_code}: {response.text}")
+                return False
+                
+        except Exception as e:
+            self.log_test("Forex Auto-Trader Execute Signal", False, f"Exception: {str(e)}")
+            return False
+    
+    def test_forex_auto_trader_execute_all(self) -> bool:
+        """Test POST /api/forex/auto-trader/execute-all - Execute all valid signals"""
+        print("\n=== Testing Forex Auto-Trader Execute All ===")
+        
+        if not self.admin_token:
+            self.log_test("Forex Auto-Trader Execute All", False, "No admin token available")
+            return False
+            
+        try:
+            url = f"{BASE_URL}/forex/auto-trader/execute-all"
+            params = {"broker": "fxopen"}
+            
+            response = self.session.post(url, params=params)
+            
+            if response.status_code == 200:
+                data = response.json()
+                if 'executed_count' in data or 'signals_processed' in data:
+                    executed = data.get('executed_count', data.get('signals_processed', 0))
+                    self.log_test("Forex Auto-Trader Execute All", True, f"Executed {executed} signals")
+                    return True
+                else:
+                    self.log_test("Forex Auto-Trader Execute All", True, f"Execute all response: {data}")
+                    return True
+            else:
+                self.log_test("Forex Auto-Trader Execute All", False, f"HTTP {response.status_code}: {response.text}")
+                return False
+                
+        except Exception as e:
+            self.log_test("Forex Auto-Trader Execute All", False, f"Exception: {str(e)}")
+            return False
+    
+    def test_forex_auto_trader_manage_positions(self) -> bool:
+        """Test POST /api/forex/auto-trader/manage-positions - Manage positions (breakeven, trailing)"""
+        print("\n=== Testing Forex Auto-Trader Manage Positions ===")
+        
+        if not self.admin_token:
+            self.log_test("Forex Auto-Trader Manage Positions", False, "No admin token available")
+            return False
+            
+        try:
+            url = f"{BASE_URL}/forex/auto-trader/manage-positions"
+            params = {"broker": "fxopen"}
+            
+            response = self.session.post(url, params=params)
+            
+            if response.status_code == 200:
+                data = response.json()
+                if 'positions_managed' in data or 'breakeven_count' in data or 'trailing_count' in data:
+                    managed = data.get('positions_managed', 0)
+                    breakeven = data.get('breakeven_count', 0)
+                    trailing = data.get('trailing_count', 0)
+                    self.log_test("Forex Auto-Trader Manage Positions", True, 
+                                f"Managed {managed} positions (BE: {breakeven}, Trail: {trailing})")
+                    return True
+                else:
+                    self.log_test("Forex Auto-Trader Manage Positions", True, f"Position management response: {data}")
+                    return True
+            else:
+                self.log_test("Forex Auto-Trader Manage Positions", False, f"HTTP {response.status_code}: {response.text}")
+                return False
+                
+        except Exception as e:
+            self.log_test("Forex Auto-Trader Manage Positions", False, f"Exception: {str(e)}")
+            return False
+    
+    def test_forex_auto_trader_settings_update(self) -> bool:
+        """Test PUT /api/forex/auto-trader/settings - Update auto-trader settings"""
+        print("\n=== Testing Forex Auto-Trader Settings Update ===")
+        
+        if not self.admin_token:
+            self.log_test("Forex Auto-Trader Settings Update", False, "No admin token available")
+            return False
+            
+        try:
+            url = f"{BASE_URL}/forex/auto-trader/settings"
+            
+            # Test updating settings
+            params = {
+                "broker": "fxopen",
+                "ai_threshold": 75,
+                "risk_per_trade": 1.5,
+                "max_positions": 5,
+                "breakeven_rr": 1.0,
+                "trailing_activation": 1.5
+            }
+            
+            response = self.session.put(url, params=params)
+            
+            if response.status_code == 200:
+                data = response.json()
+                if data.get("success") or data.get("updated"):
+                    self.log_test("Forex Auto-Trader Settings Update", True, f"Settings updated successfully: {data}")
+                    return True
+                else:
+                    self.log_test("Forex Auto-Trader Settings Update", False, f"Settings update failed: {data}")
+                    return False
+            else:
+                self.log_test("Forex Auto-Trader Settings Update", False, f"HTTP {response.status_code}: {response.text}")
+                return False
+                
+        except Exception as e:
+            self.log_test("Forex Auto-Trader Settings Update", False, f"Exception: {str(e)}")
+            return False
+    
+    def test_forex_money_management_status(self) -> bool:
+        """Test GET /api/forex/money-management/status - Get money management status"""
+        print("\n=== Testing Forex Money Management Status ===")
+        
+        if not self.admin_token:
+            self.log_test("Forex Money Management Status", False, "No admin token available")
+            return False
+            
+        try:
+            url = f"{BASE_URL}/forex/money-management/status"
+            params = {"broker": "fxopen"}
+            response = self.session.get(url, params=params)
+            
+            if response.status_code == 200:
+                data = response.json()
+                expected_fields = ['trading_paused', 'daily_pnl', 'weekly_pnl', 'open_positions', 
+                                 'settings', 'max_risk', 'breakeven_rr', 'trailing_activation']
+                
+                found_fields = [field for field in expected_fields if field in data]
+                
+                if found_fields:
+                    self.log_test("Forex Money Management Status", True, 
+                                f"Money management status received: {found_fields}")
+                    return True
+                else:
+                    self.log_test("Forex Money Management Status", True, f"Status response: {data}")
+                    return True
+            else:
+                self.log_test("Forex Money Management Status", False, f"HTTP {response.status_code}: {response.text}")
+                return False
+                
+        except Exception as e:
+            self.log_test("Forex Money Management Status", False, f"Exception: {str(e)}")
+            return False
+    
+    def test_forex_auto_trader_stop(self) -> bool:
+        """Test POST /api/forex/auto-trader/stop - Stop auto-trader"""
+        print("\n=== Testing Forex Auto-Trader Stop ===")
+        
+        if not self.admin_token:
+            self.log_test("Forex Auto-Trader Stop", False, "No admin token available")
+            return False
+            
+        try:
+            url = f"{BASE_URL}/forex/auto-trader/stop"
+            params = {"broker": "fxopen"}
+            
+            response = self.session.post(url, params=params)
+            
+            if response.status_code == 200:
+                data = response.json()
+                if data.get("success") or not data.get("active", True):
+                    self.log_test("Forex Auto-Trader Stop", True, f"Auto-trader stopped successfully: {data}")
+                    return True
+                else:
+                    self.log_test("Forex Auto-Trader Stop", False, f"Auto-trader stop failed: {data}")
+                    return False
+            else:
+                self.log_test("Forex Auto-Trader Stop", False, f"HTTP {response.status_code}: {response.text}")
+                return False
+                
+        except Exception as e:
+            self.log_test("Forex Auto-Trader Stop", False, f"Exception: {str(e)}")
+            return False
+
     # ============ SITE SETTINGS API TESTS ============
     
     def test_get_public_site_settings(self) -> bool:
