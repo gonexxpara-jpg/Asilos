@@ -3220,6 +3220,794 @@ const UserSettingsPage = ({ store }) => {
   );
 };
 
+// Subscription Page - User subscription management
+const SubscriptionPage = ({ store }) => {
+  const [tiers, setTiers] = useState([]);
+  const [subscription, setSubscription] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [subscribing, setSubscribing] = useState(false);
+  const [selectedTier, setSelectedTier] = useState(null);
+  const [billingCycle, setBillingCycle] = useState("monthly");
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [txHash, setTxHash] = useState("");
+  const [message, setMessage] = useState({ type: "", text: "" });
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [tiersRes, subRes] = await Promise.all([
+        api.getSubscriptionTiers(),
+        api.getMySubscription()
+      ]);
+      setTiers(tiersRes.data.tiers || []);
+      setSubscription(subRes.data);
+    } catch (error) {
+      console.error("Error loading subscription data:", error);
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const handleSubscribe = async () => {
+    if (!selectedTier) return;
+    
+    setSubscribing(true);
+    try {
+      const res = await api.subscribe(selectedTier, billingCycle, txHash || undefined);
+      setMessage({ type: "success", text: res.data.message });
+      setShowPaymentModal(false);
+      setSelectedTier(null);
+      setTxHash("");
+      loadData();
+    } catch (error) {
+      setMessage({ type: "error", text: error.response?.data?.detail || "Subscription failed" });
+    }
+    setSubscribing(false);
+  };
+
+  const tierColors = {
+    free: "slate",
+    basic: "blue",
+    pro: "purple",
+    vip: "yellow"
+  };
+
+  const currentTier = subscription?.tier || "free";
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center gap-3">
+        <div className="p-3 bg-gradient-to-br from-purple-500 to-pink-600 rounded-xl">
+          <Crown className="w-6 h-6 text-white" />
+        </div>
+        <div>
+          <h1 className="text-2xl font-bold text-white">Subscription Plans</h1>
+          <p className="text-slate-400">Choose a plan to access the trading bot</p>
+        </div>
+      </div>
+
+      {/* Current Subscription Banner */}
+      {subscription?.subscription && (
+        <div className={`bg-${tierColors[currentTier]}-500/10 border border-${tierColors[currentTier]}-500/30 rounded-xl p-4`}>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <Crown className={`w-6 h-6 text-${tierColors[currentTier]}-400`} />
+              <div>
+                <p className={`text-${tierColors[currentTier]}-400 font-medium`}>
+                  Current Plan: {subscription?.tier_info?.name || "Free"}
+                </p>
+                <p className="text-slate-400 text-sm">
+                  {subscription?.subscription?.expires_at 
+                    ? `Expires: ${new Date(subscription.subscription.expires_at).toLocaleDateString()}`
+                    : "No expiration"}
+                </p>
+              </div>
+            </div>
+            <div className="text-right">
+              <p className={`font-medium ${subscription?.has_bot_access ? "text-green-400" : "text-red-400"}`}>
+                {subscription?.has_bot_access ? "✓ Bot Access Active" : "✗ No Bot Access"}
+              </p>
+              <p className="text-slate-400 text-sm">
+                Trades today: {subscription?.trades_today || 0} / {subscription?.max_trades_per_day === -1 ? "∞" : subscription?.max_trades_per_day || 0}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Status Message */}
+      {message.text && (
+        <div className={`p-4 rounded-xl border ${
+          message.type === "success" 
+            ? "bg-green-500/10 border-green-500/30 text-green-400" 
+            : "bg-red-500/10 border-red-500/30 text-red-400"
+        }`}>
+          <div className="flex items-center gap-2">
+            {message.type === "success" ? <CheckCircle className="w-5 h-5" /> : <AlertTriangle className="w-5 h-5" />}
+            <span>{message.text}</span>
+          </div>
+        </div>
+      )}
+
+      {/* Billing Toggle */}
+      <div className="flex justify-center">
+        <div className="bg-slate-800 rounded-lg p-1 flex">
+          <button
+            onClick={() => setBillingCycle("monthly")}
+            className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+              billingCycle === "monthly" ? "bg-blue-600 text-white" : "text-slate-400 hover:text-white"
+            }`}
+          >
+            Monthly
+          </button>
+          <button
+            onClick={() => setBillingCycle("yearly")}
+            className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+              billingCycle === "yearly" ? "bg-blue-600 text-white" : "text-slate-400 hover:text-white"
+            }`}
+          >
+            Yearly (Save 20%)
+          </button>
+        </div>
+      </div>
+
+      {/* Subscription Tiers */}
+      {loading ? (
+        <div className="flex justify-center py-12">
+          <RefreshCw className="w-8 h-8 text-blue-400 animate-spin" />
+        </div>
+      ) : (
+        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
+          {tiers.map((tier) => {
+            const isCurrentTier = currentTier === tier.id;
+            const price = billingCycle === "yearly" ? tier.price_yearly : tier.price_monthly;
+            const color = tierColors[tier.id] || "blue";
+            
+            return (
+              <div 
+                key={tier.id}
+                className={`bg-slate-800 rounded-xl p-6 border-2 transition-all ${
+                  isCurrentTier 
+                    ? `border-${color}-500 ring-2 ring-${color}-500/20` 
+                    : "border-slate-700 hover:border-slate-600"
+                }`}
+              >
+                {/* Tier Header */}
+                <div className="text-center mb-4">
+                  {tier.id === "vip" && (
+                    <div className="inline-flex items-center gap-1 px-2 py-0.5 bg-yellow-500/20 text-yellow-400 text-xs rounded-full mb-2">
+                      <Star className="w-3 h-3" />
+                      Most Popular
+                    </div>
+                  )}
+                  <h3 className={`text-xl font-bold text-${color}-400`}>{tier.name}</h3>
+                  <div className="mt-2">
+                    <span className="text-3xl font-bold text-white">${price}</span>
+                    <span className="text-slate-400">/{billingCycle === "yearly" ? "year" : "mo"}</span>
+                  </div>
+                </div>
+
+                {/* Features */}
+                <ul className="space-y-3 mb-6">
+                  {tier.features?.map((feature, idx) => (
+                    <li key={idx} className="flex items-start gap-2 text-sm">
+                      <Check className={`w-4 h-4 text-${color}-400 flex-shrink-0 mt-0.5`} />
+                      <span className="text-slate-300">{feature}</span>
+                    </li>
+                  ))}
+                  <li className="flex items-start gap-2 text-sm">
+                    {tier.bot_access ? (
+                      <>
+                        <Check className="w-4 h-4 text-green-400 flex-shrink-0 mt-0.5" />
+                        <span className="text-green-400">Bot Access</span>
+                      </>
+                    ) : (
+                      <>
+                        <X className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5" />
+                        <span className="text-red-400">No Bot Access</span>
+                      </>
+                    )}
+                  </li>
+                  <li className="flex items-start gap-2 text-sm">
+                    <span className="text-slate-400">Trades/day:</span>
+                    <span className="text-white font-medium">
+                      {tier.max_trades_per_day === -1 ? "Unlimited" : tier.max_trades_per_day}
+                    </span>
+                  </li>
+                </ul>
+
+                {/* Action Button */}
+                {tier.id === "free" ? (
+                  <button
+                    disabled
+                    className="w-full py-3 bg-slate-700 text-slate-400 rounded-lg cursor-not-allowed"
+                  >
+                    {isCurrentTier ? "Current Plan" : "Default Plan"}
+                  </button>
+                ) : isCurrentTier ? (
+                  <button
+                    disabled
+                    className={`w-full py-3 bg-${color}-600/20 text-${color}-400 rounded-lg cursor-not-allowed`}
+                  >
+                    Current Plan
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => { setSelectedTier(tier.id); setShowPaymentModal(true); }}
+                    className={`w-full py-3 bg-${color}-600 hover:bg-${color}-700 text-white rounded-lg font-medium transition-colors`}
+                  >
+                    {currentTier !== "free" && tiers.findIndex(t => t.id === tier.id) < tiers.findIndex(t => t.id === currentTier) 
+                      ? "Downgrade" 
+                      : "Upgrade"}
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Payment Modal */}
+      {showPaymentModal && selectedTier && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <div className="bg-slate-800 rounded-xl p-6 w-full max-w-md border border-slate-700">
+            <h2 className="text-xl font-bold text-white mb-4">
+              Subscribe to {selectedTier.charAt(0).toUpperCase() + selectedTier.slice(1)}
+            </h2>
+            
+            <div className="space-y-4">
+              <div className="bg-slate-700/50 rounded-lg p-4">
+                <div className="flex justify-between text-sm mb-2">
+                  <span className="text-slate-400">Plan:</span>
+                  <span className="text-white">{selectedTier.charAt(0).toUpperCase() + selectedTier.slice(1)}</span>
+                </div>
+                <div className="flex justify-between text-sm mb-2">
+                  <span className="text-slate-400">Billing:</span>
+                  <span className="text-white">{billingCycle === "yearly" ? "Yearly" : "Monthly"}</span>
+                </div>
+                <div className="flex justify-between text-lg font-bold border-t border-slate-600 pt-2 mt-2">
+                  <span className="text-slate-400">Total:</span>
+                  <span className="text-green-400">
+                    ${tiers.find(t => t.id === selectedTier)?.[billingCycle === "yearly" ? "price_yearly" : "price_monthly"]} USDT
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-400 text-sm mb-2">Payment Address (USDT TRC20)</label>
+                <div className="bg-slate-700 rounded-lg p-3 font-mono text-sm text-white break-all">
+                  TXYZabc123...dealpha
+                </div>
+                <p className="text-xs text-slate-500 mt-1">Send exact amount to this address</p>
+              </div>
+
+              <div>
+                <label className="block text-slate-400 text-sm mb-2">Transaction Hash (Optional)</label>
+                <input
+                  type="text"
+                  value={txHash}
+                  onChange={(e) => setTxHash(e.target.value)}
+                  placeholder="Enter transaction hash after payment"
+                  className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2.5 focus:border-blue-500 focus:outline-none"
+                />
+                <p className="text-xs text-slate-500 mt-1">Leave empty for manual verification by admin</p>
+              </div>
+
+              <div className="flex gap-2">
+                <button
+                  onClick={() => { setShowPaymentModal(false); setSelectedTier(null); setTxHash(""); }}
+                  className="flex-1 py-2.5 bg-slate-700 hover:bg-slate-600 text-white rounded-lg"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleSubscribe}
+                  disabled={subscribing}
+                  className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg flex items-center justify-center gap-2"
+                >
+                  {subscribing ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CreditCard className="w-4 h-4" />}
+                  {subscribing ? "Processing..." : "Subscribe"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Commission Info */}
+      <div className="bg-slate-800/50 rounded-xl p-6 border border-slate-700">
+        <h3 className="text-lg font-medium text-white mb-3 flex items-center gap-2">
+          <Gift className="w-5 h-5 text-green-400" />
+          Referral Commissions
+        </h3>
+        <div className="grid md:grid-cols-2 gap-4 text-sm">
+          <div className="bg-slate-700/50 rounded-lg p-4">
+            <p className="text-green-400 font-medium mb-1">Subscription Referrals</p>
+            <p className="text-slate-300">Earn <span className="text-white font-bold">10%</span> commission when your referrals subscribe</p>
+            <p className="text-slate-500 text-xs mt-1">Distributed across 10 levels</p>
+          </div>
+          <div className="bg-slate-700/50 rounded-lg p-4">
+            <p className="text-blue-400 font-medium mb-1">Pool Investment Referrals</p>
+            <p className="text-slate-300">Earn <span className="text-white font-bold">2%</span> commission on pool investments</p>
+            <p className="text-slate-500 text-xs mt-1">Distributed across 10 levels</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// Forex Trading Page
+const ForexTradingPage = ({ store }) => {
+  const [pairs, setPairs] = useState([]);
+  const [selectedBroker, setSelectedBroker] = useState("fxopen");
+  const [selectedPair, setSelectedPair] = useState("EURUSD");
+  const [direction, setDirection] = useState("BUY");
+  const [volume, setVolume] = useState("0.01");
+  const [stopLoss, setStopLoss] = useState("");
+  const [takeProfit, setTakeProfit] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [positions, setPositions] = useState([]);
+  const [trades, setTrades] = useState([]);
+  const [account, setAccount] = useState(null);
+  const [credentials, setCredentials] = useState([]);
+  const [showCredentialsModal, setShowCredentialsModal] = useState(false);
+  const [botAccess, setBotAccess] = useState(null);
+  const [activeTab, setActiveTab] = useState("trade");
+
+  // Credential form
+  const [credForm, setCredForm] = useState({
+    broker: "fxopen",
+    accountId: "",
+    apiKey: "",
+    apiSecret: "",
+    server: "",
+    testnet: true
+  });
+
+  const loadData = useCallback(async () => {
+    try {
+      const [pairsRes, accessRes, credsRes] = await Promise.all([
+        api.getForexPairs(),
+        api.checkBotAccess(),
+        api.getBrokerCredentials()
+      ]);
+      setPairs(pairsRes.data.pairs || []);
+      setBotAccess(accessRes.data);
+      setCredentials(credsRes.data.credentials || []);
+    } catch (error) {
+      console.error("Error loading forex data:", error);
+    }
+  }, []);
+
+  const loadPositions = useCallback(async () => {
+    if (!store.user?.id) return;
+    try {
+      const [posRes, tradesRes, accRes] = await Promise.all([
+        api.getForexPositions(store.user.id, selectedBroker),
+        api.getForexTrades(store.user.id),
+        api.getForexAccount(store.user.id, selectedBroker)
+      ]);
+      setPositions(posRes.data.positions || []);
+      setTrades(tradesRes.data.trades || []);
+      setAccount(accRes.data.account);
+    } catch (error) {
+      console.error("Error loading positions:", error);
+    }
+  }, [store.user?.id, selectedBroker]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  useEffect(() => {
+    if (store.user?.id) loadPositions();
+  }, [loadPositions, store.user?.id]);
+
+  const saveCredentials = async () => {
+    setLoading(true);
+    try {
+      await api.saveBrokerCredentials(
+        credForm.broker,
+        credForm.apiKey,
+        credForm.apiSecret,
+        credForm.accountId || undefined,
+        credForm.server || undefined,
+        credForm.testnet
+      );
+      alert("Credentials saved successfully!");
+      setShowCredentialsModal(false);
+      setCredForm({ broker: "fxopen", accountId: "", apiKey: "", apiSecret: "", server: "", testnet: true });
+      loadData();
+    } catch (error) {
+      alert("Error: " + (error.response?.data?.detail || error.message));
+    }
+    setLoading(false);
+  };
+
+  const executeTrade = async () => {
+    if (!botAccess?.has_access) {
+      alert("Bot access required. Please subscribe to a plan.");
+      return;
+    }
+    
+    const hasCreds = credentials.some(c => c.broker === selectedBroker);
+    if (!hasCreds) {
+      alert(`Please configure your ${selectedBroker.toUpperCase()} API credentials first.`);
+      setShowCredentialsModal(true);
+      return;
+    }
+
+    setLoading(true);
+    try {
+      await api.executeForexTrade(
+        store.user.id,
+        selectedPair,
+        direction,
+        parseFloat(volume),
+        selectedBroker,
+        "market",
+        stopLoss ? parseFloat(stopLoss) : undefined,
+        takeProfit ? parseFloat(takeProfit) : undefined
+      );
+      alert("Trade executed successfully!");
+      loadPositions();
+    } catch (error) {
+      alert("Trade error: " + (error.response?.data?.detail || error.message));
+    }
+    setLoading(false);
+  };
+
+  const hasCredentials = credentials.some(c => c.broker === selectedBroker);
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-white flex items-center gap-2">
+            <Globe className="w-6 h-6 text-green-400" />
+            Forex Trading
+          </h1>
+          <p className="text-slate-400 text-sm">Trade FX, Metals & Indices via FXOpen / IC Markets</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <select
+            value={selectedBroker}
+            onChange={(e) => setSelectedBroker(e.target.value)}
+            className="bg-slate-700 text-white px-3 py-2 rounded-lg text-sm"
+          >
+            <option value="fxopen">FXOpen</option>
+            <option value="icmarkets">IC Markets</option>
+          </select>
+          <button
+            onClick={() => setShowCredentialsModal(true)}
+            className={`px-3 py-2 text-sm rounded-lg ${
+              hasCredentials 
+                ? "bg-green-600 hover:bg-green-700 text-white" 
+                : "bg-blue-600 hover:bg-blue-700 text-white"
+            }`}
+          >
+            {hasCredentials ? "Update Keys" : "Add API Keys"}
+          </button>
+        </div>
+      </div>
+
+      {/* Bot Access Warning */}
+      {botAccess && !botAccess.has_access && (
+        <div className="bg-yellow-500/10 border border-yellow-500/30 rounded-xl p-4">
+          <div className="flex items-center gap-3">
+            <AlertTriangle className="w-6 h-6 text-yellow-400" />
+            <div>
+              <p className="text-yellow-400 font-medium">Subscription Required</p>
+              <p className="text-slate-400 text-sm">{botAccess.reason || "Please subscribe to access the trading bot."}</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Account Info */}
+      {account && (
+        <div className="bg-slate-800 rounded-xl p-4 border border-slate-700">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className={`w-3 h-3 rounded-full ${account.error ? "bg-red-500" : "bg-green-500"}`} />
+              <span className="text-white font-medium">{selectedBroker.toUpperCase()} Account</span>
+            </div>
+            <div className="text-right">
+              <p className="text-white font-bold">${account.balance?.toFixed(2) || "—"}</p>
+              <p className="text-slate-400 text-xs">Balance</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Tabs */}
+      <div className="flex gap-2 border-b border-slate-700 pb-2">
+        {["trade", "positions", "history"].map(tab => (
+          <button
+            key={tab}
+            onClick={() => setActiveTab(tab)}
+            className={`px-4 py-2 rounded-t-lg capitalize transition-colors ${
+              activeTab === tab ? "bg-slate-800 text-white" : "text-slate-400 hover:text-white"
+            }`}
+          >
+            {tab === "positions" ? `Positions (${positions.length})` : tab === "history" ? `History (${trades.length})` : tab}
+          </button>
+        ))}
+      </div>
+
+      {/* Trade Tab */}
+      {activeTab === "trade" && (
+        <div className="grid lg:grid-cols-2 gap-6">
+          <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+            <h2 className="text-lg font-medium text-white mb-4">Execute Trade</h2>
+            <div className="space-y-4">
+              <div>
+                <label className="text-slate-400 text-sm">Pair</label>
+                <select
+                  value={selectedPair}
+                  onChange={(e) => setSelectedPair(e.target.value)}
+                  className="w-full bg-slate-700 text-white px-3 py-2 rounded-lg mt-1"
+                >
+                  {pairs.map(pair => (
+                    <option key={pair} value={pair}>{pair}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="text-slate-400 text-sm">Direction</label>
+                <div className="grid grid-cols-2 gap-2 mt-1">
+                  <button
+                    onClick={() => setDirection("BUY")}
+                    className={`px-3 py-2 rounded-lg text-sm font-medium ${
+                      direction === "BUY" ? "bg-green-600 text-white" : "bg-slate-700 text-slate-300"
+                    }`}
+                  >
+                    ↑ BUY
+                  </button>
+                  <button
+                    onClick={() => setDirection("SELL")}
+                    className={`px-3 py-2 rounded-lg text-sm font-medium ${
+                      direction === "SELL" ? "bg-red-600 text-white" : "bg-slate-700 text-slate-300"
+                    }`}
+                  >
+                    ↓ SELL
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-slate-400 text-sm">Volume (Lots)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={volume}
+                  onChange={(e) => setVolume(e.target.value)}
+                  className="w-full bg-slate-700 text-white px-3 py-2 rounded-lg mt-1"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-slate-400 text-sm">Stop Loss</label>
+                  <input
+                    type="number"
+                    step="0.00001"
+                    value={stopLoss}
+                    onChange={(e) => setStopLoss(e.target.value)}
+                    placeholder="Optional"
+                    className="w-full bg-slate-700 text-white px-3 py-2 rounded-lg mt-1"
+                  />
+                </div>
+                <div>
+                  <label className="text-slate-400 text-sm">Take Profit</label>
+                  <input
+                    type="number"
+                    step="0.00001"
+                    value={takeProfit}
+                    onChange={(e) => setTakeProfit(e.target.value)}
+                    placeholder="Optional"
+                    className="w-full bg-slate-700 text-white px-3 py-2 rounded-lg mt-1"
+                  />
+                </div>
+              </div>
+
+              <button
+                onClick={executeTrade}
+                disabled={loading || !botAccess?.has_access}
+                className={`w-full py-3 rounded-lg font-medium transition-colors ${
+                  direction === "BUY" 
+                    ? "bg-green-600 hover:bg-green-700" 
+                    : "bg-red-600 hover:bg-red-700"
+                } text-white disabled:opacity-50`}
+              >
+                {loading ? "Executing..." : `${direction} ${selectedPair}`}
+              </button>
+            </div>
+          </div>
+
+          {/* Broker Info */}
+          <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+            <h2 className="text-lg font-medium text-white mb-4">Broker Information</h2>
+            <div className="space-y-4">
+              <div className="bg-slate-700/50 rounded-lg p-4">
+                <p className="text-white font-medium">FXOpen</p>
+                <p className="text-slate-400 text-sm">ECN/STP forex broker with tight spreads</p>
+                <ul className="mt-2 space-y-1 text-xs text-slate-500">
+                  <li>• Minimum deposit: $10</li>
+                  <li>• Leverage: Up to 1:500</li>
+                  <li>• Spreads from 0.0 pips</li>
+                </ul>
+              </div>
+              <div className="bg-slate-700/50 rounded-lg p-4">
+                <p className="text-white font-medium">IC Markets</p>
+                <p className="text-slate-400 text-sm">True ECN broker with raw spreads</p>
+                <ul className="mt-2 space-y-1 text-xs text-slate-500">
+                  <li>• Minimum deposit: $200</li>
+                  <li>• Leverage: Up to 1:500</li>
+                  <li>• Commission: $3.50/lot</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Positions Tab */}
+      {activeTab === "positions" && (
+        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+          <h2 className="text-lg font-medium text-white mb-4">Open Positions</h2>
+          {positions.length === 0 ? (
+            <p className="text-slate-400 text-center py-8">No open positions</p>
+          ) : (
+            <div className="space-y-2">
+              {positions.map((pos, idx) => (
+                <div key={pos.id || idx} className="bg-slate-700/50 p-4 rounded-lg flex justify-between items-center">
+                  <div>
+                    <p className="text-white font-medium">{pos.symbol}</p>
+                    <p className={`text-sm ${pos.side === "buy" ? "text-green-400" : "text-red-400"}`}>
+                      {pos.side?.toUpperCase()} • {pos.volume} lots
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className={`font-medium ${(pos.pnl || 0) >= 0 ? "text-green-400" : "text-red-400"}`}>
+                      ${pos.pnl?.toFixed(2) || "0.00"}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* History Tab */}
+      {activeTab === "history" && (
+        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+          <h2 className="text-lg font-medium text-white mb-4">Trade History</h2>
+          {trades.length === 0 ? (
+            <p className="text-slate-400 text-center py-8">No trades yet</p>
+          ) : (
+            <div className="space-y-2 max-h-[500px] overflow-y-auto">
+              {trades.map((trade, idx) => (
+                <div key={trade.id || idx} className="bg-slate-700/50 p-4 rounded-lg">
+                  <div className="flex justify-between items-center">
+                    <div>
+                      <p className="text-white font-medium">{trade.symbol}</p>
+                      <p className={`text-sm ${trade.direction === "BUY" ? "text-green-400" : "text-red-400"}`}>
+                        {trade.direction} • {trade.volume} lots • {trade.broker}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className={`text-sm ${trade.status === "open" ? "text-blue-400" : "text-slate-400"}`}>
+                        {trade.status}
+                      </p>
+                      <p className="text-xs text-slate-500">{new Date(trade.created_at).toLocaleString()}</p>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Credentials Modal */}
+      {showCredentialsModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <div className="bg-slate-800 rounded-xl p-6 w-full max-w-md border border-slate-700">
+            <h2 className="text-xl font-bold text-white mb-4">Broker API Credentials</h2>
+            <div className="space-y-4">
+              <div>
+                <label className="text-slate-400 text-sm">Broker</label>
+                <select
+                  value={credForm.broker}
+                  onChange={(e) => setCredForm({...credForm, broker: e.target.value})}
+                  className="w-full bg-slate-700 text-white px-3 py-2 rounded-lg mt-1"
+                >
+                  <option value="fxopen">FXOpen</option>
+                  <option value="icmarkets">IC Markets</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-slate-400 text-sm">Account ID</label>
+                <input
+                  type="text"
+                  value={credForm.accountId}
+                  onChange={(e) => setCredForm({...credForm, accountId: e.target.value})}
+                  placeholder="Your broker account ID"
+                  className="w-full bg-slate-700 text-white px-3 py-2 rounded-lg mt-1"
+                />
+              </div>
+              <div>
+                <label className="text-slate-400 text-sm">API Key</label>
+                <input
+                  type="text"
+                  value={credForm.apiKey}
+                  onChange={(e) => setCredForm({...credForm, apiKey: e.target.value})}
+                  placeholder="Enter API Key"
+                  className="w-full bg-slate-700 text-white px-3 py-2 rounded-lg mt-1"
+                />
+              </div>
+              <div>
+                <label className="text-slate-400 text-sm">API Secret</label>
+                <input
+                  type="password"
+                  value={credForm.apiSecret}
+                  onChange={(e) => setCredForm({...credForm, apiSecret: e.target.value})}
+                  placeholder="Enter API Secret"
+                  className="w-full bg-slate-700 text-white px-3 py-2 rounded-lg mt-1"
+                />
+              </div>
+              {credForm.broker === "icmarkets" && (
+                <div>
+                  <label className="text-slate-400 text-sm">Server</label>
+                  <input
+                    type="text"
+                    value={credForm.server}
+                    onChange={(e) => setCredForm({...credForm, server: e.target.value})}
+                    placeholder="e.g., ICMarketsSC-Demo"
+                    className="w-full bg-slate-700 text-white px-3 py-2 rounded-lg mt-1"
+                  />
+                </div>
+              )}
+              <div className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={credForm.testnet}
+                  onChange={(e) => setCredForm({...credForm, testnet: e.target.checked})}
+                  className="rounded"
+                />
+                <label className="text-slate-400 text-sm">Use Demo/Testnet Account</label>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setShowCredentialsModal(false)}
+                  className="flex-1 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-lg"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={saveCredentials}
+                  disabled={loading}
+                  className="flex-1 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg"
+                >
+                  {loading ? "Saving..." : "Save"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
 function App() {
   const store = useStore();
   const [activeTab, setActiveTab] = useState("dashboard");
