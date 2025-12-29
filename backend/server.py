@@ -4098,6 +4098,242 @@ async def set_user_trade_mode(
     
     return {"success": True, "mode": mode}
 
+# ============ FOREX TRADING ENDPOINTS ============
+
+from execution.forex_brokers import FXOpenExecutor, ICMarketsExecutor, BrokerFactory, FOREX_PAIRS, map_symbol
+
+@api_router.get("/forex/pairs")
+async def get_forex_pairs():
+    """Get list of supported forex pairs"""
+    return {
+        "pairs": FOREX_PAIRS,
+        "categories": {
+            "majors": ["EURUSD", "GBPUSD", "USDJPY", "USDCHF", "AUDUSD", "USDCAD", "NZDUSD"],
+            "crosses": ["EURGBP", "EURJPY", "GBPJPY", "AUDJPY", "EURAUD", "EURCHF", "AUDNZD"],
+            "metals": ["XAUUSD", "XAGUSD"],
+            "indices": ["US30", "US500", "USTEC"]
+        }
+    }
+
+@api_router.post("/forex/trade/{user_id}")
+async def execute_forex_trade(
+    user_id: str,
+    symbol: str,
+    direction: str,  # BUY or SELL
+    volume: float,
+    broker: str = "fxopen",
+    order_type: str = "market",
+    stop_loss: Optional[float] = None,
+    take_profit: Optional[float] = None,
+    user: dict = Depends(require_user)
+):
+    """Execute a forex trade via broker API"""
+    # Verify user
+    if user["id"] != user_id and not user.get("is_admin"):
+        raise HTTPException(403, "Unauthorized")
+    
+    # Check subscription for bot access
+    access = await check_bot_access(user_id)
+    if not access["has_access"]:
+        raise HTTPException(403, f"Bot access required: {access.get('reason')}")
+    
+    # Check pair restrictions for subscription tier
+    allowed_pairs = access.get("allowed_pairs", [])
+    if allowed_pairs and symbol not in allowed_pairs:
+        raise HTTPException(403, f"Your subscription does not allow trading {symbol}. Upgrade to Pro or VIP.")
+    
+    # Get broker credentials
+    credentials = await db.broker_credentials.find_one({
+        "user_id": user_id,
+        "broker": broker,
+        "active": True
+    })
+    
+    if not credentials:
+        raise HTTPException(400, f"No {broker.upper()} API credentials configured. Please add your API keys first.")
+    
+    try:
+        # Create broker executor
+        executor = BrokerFactory.create_executor(
+            broker=broker,
+            account_id=credentials.get("account_id", ""),
+            api_key=credentials["api_key"],
+            api_secret=credentials["api_secret"],
+            server=credentials.get("server"),
+            testnet=credentials.get("testnet", True)
+        )
+        
+        # Map symbol to broker format
+        broker_symbol = map_symbol(symbol, broker)
+        
+        # Execute trade
+        result = await executor.place_order(
+            symbol=broker_symbol,
+            side=direction.lower(),
+            volume=volume if broker == "icmarkets" else volume,
+            order_type=order_type,
+            stop_loss=stop_loss,
+            take_profit=take_profit
+        )
+        
+        if not result.get("success"):
+            raise HTTPException(400, f"Trade failed: {result.get('error', 'Unknown error')}")
+        
+        # Record trade in database
+        trade_record = {
+            "id": str(uuid.uuid4()),
+            "user_id": user_id,
+            "broker": broker,
+            "symbol": symbol,
+            "direction": direction,
+            "volume": volume,
+            "order_type": order_type,
+            "stop_loss": stop_loss,
+            "take_profit": take_profit,
+            "status": "open",
+            "broker_order_id": result.get("orderId"),
+            "testnet": credentials.get("testnet", True),
+            "created_at": datetime.now(timezone.utc).isoformat()
+        }
+        await db.forex_trades.insert_one(trade_record)
+        
+        # Increment trade count for subscription
+        await increment_trade_count(user_id)
+        
+        return {
+            "success": True,
+            "trade": trade_record,
+            "broker_response": result
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Forex trade error: {e}")
+        raise HTTPException(500, f"Trade execution failed: {str(e)}")
+
+@api_router.get("/forex/positions/{user_id}")
+async def get_forex_positions(user_id: str, broker: str = "fxopen", user: dict = Depends(require_user)):
+    """Get open forex positions"""
+    if user["id"] != user_id and not user.get("is_admin"):
+        raise HTTPException(403, "Unauthorized")
+    
+    credentials = await db.broker_credentials.find_one({
+        "user_id": user_id,
+        "broker": broker,
+        "active": True
+    })
+    
+    if not credentials:
+        return {"positions": [], "message": f"No {broker.upper()} credentials configured"}
+    
+    try:
+        executor = BrokerFactory.create_executor(
+            broker=broker,
+            account_id=credentials.get("account_id", ""),
+            api_key=credentials["api_key"],
+            api_secret=credentials["api_secret"],
+            server=credentials.get("server"),
+            testnet=credentials.get("testnet", True)
+        )
+        
+        positions = await executor.get_positions()
+        return {"positions": positions, "broker": broker}
+        
+    except Exception as e:
+        logger.error(f"Get positions error: {e}")
+        return {"positions": [], "error": str(e)}
+
+@api_router.post("/forex/close-position/{user_id}")
+async def close_forex_position(
+    user_id: str,
+    position_id: str,
+    broker: str = "fxopen",
+    user: dict = Depends(require_user)
+):
+    """Close a forex position"""
+    if user["id"] != user_id and not user.get("is_admin"):
+        raise HTTPException(403, "Unauthorized")
+    
+    credentials = await db.broker_credentials.find_one({
+        "user_id": user_id,
+        "broker": broker,
+        "active": True
+    })
+    
+    if not credentials:
+        raise HTTPException(400, f"No {broker.upper()} credentials configured")
+    
+    try:
+        executor = BrokerFactory.create_executor(
+            broker=broker,
+            account_id=credentials.get("account_id", ""),
+            api_key=credentials["api_key"],
+            api_secret=credentials["api_secret"],
+            server=credentials.get("server"),
+            testnet=credentials.get("testnet", True)
+        )
+        
+        result = await executor.close_position(position_id)
+        
+        if result.get("success"):
+            # Update trade record
+            await db.forex_trades.update_one(
+                {"broker_order_id": position_id, "user_id": user_id},
+                {"$set": {"status": "closed", "closed_at": datetime.now(timezone.utc).isoformat()}}
+            )
+        
+        return result
+        
+    except Exception as e:
+        logger.error(f"Close position error: {e}")
+        raise HTTPException(500, f"Failed to close position: {str(e)}")
+
+@api_router.get("/forex/account/{user_id}")
+async def get_forex_account(user_id: str, broker: str = "fxopen", user: dict = Depends(require_user)):
+    """Get broker account info"""
+    if user["id"] != user_id and not user.get("is_admin"):
+        raise HTTPException(403, "Unauthorized")
+    
+    credentials = await db.broker_credentials.find_one({
+        "user_id": user_id,
+        "broker": broker,
+        "active": True
+    })
+    
+    if not credentials:
+        return {"account": None, "message": f"No {broker.upper()} credentials configured"}
+    
+    try:
+        executor = BrokerFactory.create_executor(
+            broker=broker,
+            account_id=credentials.get("account_id", ""),
+            api_key=credentials["api_key"],
+            api_secret=credentials["api_secret"],
+            server=credentials.get("server"),
+            testnet=credentials.get("testnet", True)
+        )
+        
+        account = await executor.get_account_info()
+        return {"account": account, "broker": broker, "testnet": credentials.get("testnet", True)}
+        
+    except Exception as e:
+        logger.error(f"Get account error: {e}")
+        return {"account": None, "error": str(e)}
+
+@api_router.get("/forex/trades/{user_id}")
+async def get_forex_trades(user_id: str, user: dict = Depends(require_user)):
+    """Get user's forex trade history"""
+    if user["id"] != user_id and not user.get("is_admin"):
+        raise HTTPException(403, "Unauthorized")
+    
+    trades = await db.forex_trades.find(
+        {"user_id": user_id},
+        {"_id": 0}
+    ).sort("created_at", -1).to_list(500)
+    
+    return {"trades": trades}
+
 # ============ CRYPTO TRADING ENDPOINTS ============
 
 class CryptoKeysInput(BaseModel):
