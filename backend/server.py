@@ -4334,6 +4334,260 @@ async def get_forex_trades(user_id: str, user: dict = Depends(require_user)):
     
     return {"trades": trades}
 
+# ============ FOREX AUTO-TRADING ENDPOINTS ============
+
+from execution.forex_auto_trader import ForexAutoTrader, get_forex_auto_trader, ALL_FOREX_PAIRS
+
+@api_router.post("/forex/auto-trader/start")
+async def start_forex_auto_trader(
+    broker: str = "fxopen",
+    risk_per_trade: float = 1.0,
+    max_positions: int = 3,
+    max_daily_loss: float = 3.0,
+    min_rr_ratio: float = 2.0,
+    breakeven_rr: float = 1.0,
+    trailing_activation: float = 1.5,
+    ai_threshold: int = 70,
+    session_filter: bool = True,
+    user: dict = Depends(require_user)
+):
+    """Start forex auto-trader with SMC strategies."""
+    # Check subscription
+    access = await check_bot_access(user["id"])
+    if not access["has_access"]:
+        raise HTTPException(403, f"Bot access required: {access.get('reason')}")
+    
+    # Check broker credentials
+    credentials = await db.broker_credentials.find_one({
+        "user_id": user["id"],
+        "broker": broker,
+        "active": True
+    })
+    
+    if not credentials:
+        raise HTTPException(400, f"Please configure {broker.upper()} API credentials first")
+    
+    settings = {
+        "risk_per_trade": risk_per_trade,
+        "max_positions": max_positions,
+        "max_daily_loss": max_daily_loss,
+        "min_rr_ratio": min_rr_ratio,
+        "breakeven_rr": breakeven_rr,
+        "trailing_activation": trailing_activation,
+        "ai_threshold": ai_threshold,
+        "session_filter": session_filter
+    }
+    
+    auto_trader = get_forex_auto_trader(user["id"], broker, db, settings)
+    result = await auto_trader.start()
+    
+    # Save settings to DB
+    await db.forex_auto_settings.update_one(
+        {"user_id": user["id"], "broker": broker},
+        {"$set": {**settings, "active": True, "updated_at": datetime.now(timezone.utc).isoformat()}},
+        upsert=True
+    )
+    
+    return {
+        **result,
+        "settings": settings,
+        "broker": broker
+    }
+
+@api_router.post("/forex/auto-trader/stop")
+async def stop_forex_auto_trader(broker: str = "fxopen", user: dict = Depends(require_user)):
+    """Stop forex auto-trader."""
+    auto_trader = get_forex_auto_trader(user["id"], broker, db)
+    result = await auto_trader.stop()
+    
+    await db.forex_auto_settings.update_one(
+        {"user_id": user["id"], "broker": broker},
+        {"$set": {"active": False, "updated_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    
+    return result
+
+@api_router.get("/forex/auto-trader/status")
+async def get_forex_auto_trader_status(broker: str = "fxopen", user: dict = Depends(require_user)):
+    """Get forex auto-trader status."""
+    auto_trader = get_forex_auto_trader(user["id"], broker, db)
+    return auto_trader.get_status()
+
+@api_router.post("/forex/auto-trader/scan")
+async def scan_forex_markets(broker: str = "fxopen", pairs: Optional[str] = None, user: dict = Depends(require_user)):
+    """Scan forex markets for SMC signals.
+    
+    Args:
+        broker: Broker to use
+        pairs: Comma-separated list of pairs (optional, default: all)
+    """
+    # Check subscription
+    access = await check_bot_access(user["id"])
+    if not access["has_access"]:
+        raise HTTPException(403, f"Bot access required: {access.get('reason')}")
+    
+    pair_list = pairs.split(",") if pairs else ALL_FOREX_PAIRS
+    
+    auto_trader = get_forex_auto_trader(user["id"], broker, db)
+    result = await auto_trader.scan_markets(pair_list)
+    
+    return result
+
+@api_router.post("/forex/auto-trader/execute/{signal_id}")
+async def execute_forex_signal(signal_id: str, broker: str = "fxopen", user: dict = Depends(require_user)):
+    """Execute a specific forex signal."""
+    # Check subscription
+    access = await check_bot_access(user["id"])
+    if not access["has_access"]:
+        raise HTTPException(403, f"Bot access required: {access.get('reason')}")
+    
+    # Get user balance (in production: from broker)
+    db_user = await db.users.find_one({"id": user["id"]})
+    balance = db_user.get("balance", 10000)  # Default demo balance
+    
+    auto_trader = get_forex_auto_trader(user["id"], broker, db)
+    result = await auto_trader.execute_signal(signal_id, balance)
+    
+    # Increment trade count for subscription
+    if result.get("success"):
+        await increment_trade_count(user["id"])
+    
+    return result
+
+@api_router.post("/forex/auto-trader/execute-all")
+async def execute_all_forex_signals(broker: str = "fxopen", user: dict = Depends(require_user)):
+    """Execute all valid forex signals."""
+    access = await check_bot_access(user["id"])
+    if not access["has_access"]:
+        raise HTTPException(403, f"Bot access required: {access.get('reason')}")
+    
+    db_user = await db.users.find_one({"id": user["id"]})
+    balance = db_user.get("balance", 10000)
+    
+    auto_trader = get_forex_auto_trader(user["id"], broker, db)
+    
+    executed = 0
+    failed = 0
+    
+    for signal in auto_trader.signals:
+        if signal.get("valid"):
+            result = await auto_trader.execute_signal(signal["id"], balance)
+            if result.get("success"):
+                executed += 1
+                await increment_trade_count(user["id"])
+            else:
+                failed += 1
+    
+    return {
+        "success": True,
+        "executed": executed,
+        "failed": failed,
+        "message": f"Executed {executed} trades, {failed} failed"
+    }
+
+@api_router.post("/forex/auto-trader/manage-positions")
+async def manage_forex_positions(broker: str = "fxopen", user: dict = Depends(require_user)):
+    """Manage open positions - breakeven, trailing stops, partial TPs."""
+    auto_trader = get_forex_auto_trader(user["id"], broker, db)
+    result = await auto_trader.manage_positions()
+    return result
+
+@api_router.put("/forex/auto-trader/settings")
+async def update_forex_auto_settings(
+    broker: str = "fxopen",
+    risk_per_trade: Optional[float] = None,
+    max_positions: Optional[int] = None,
+    max_daily_loss: Optional[float] = None,
+    min_rr_ratio: Optional[float] = None,
+    breakeven_rr: Optional[float] = None,
+    trailing_activation: Optional[float] = None,
+    ai_threshold: Optional[int] = None,
+    session_filter: Optional[bool] = None,
+    user: dict = Depends(require_user)
+):
+    """Update forex auto-trader settings."""
+    auto_trader = get_forex_auto_trader(user["id"], broker, db)
+    
+    if risk_per_trade is not None:
+        auto_trader.money_manager.max_risk_per_trade = risk_per_trade
+    if max_positions is not None:
+        auto_trader.money_manager.max_positions = max_positions
+    if max_daily_loss is not None:
+        auto_trader.money_manager.max_daily_loss = max_daily_loss
+    if min_rr_ratio is not None:
+        auto_trader.money_manager.min_rr_ratio = min_rr_ratio
+    if breakeven_rr is not None:
+        auto_trader.money_manager.breakeven_rr = breakeven_rr
+    if trailing_activation is not None:
+        auto_trader.money_manager.trailing_stop_activation = trailing_activation
+    if ai_threshold is not None:
+        auto_trader.analyzer.ai_threshold = ai_threshold
+    if session_filter is not None:
+        auto_trader.money_manager.session_filter = session_filter
+    
+    # Save to DB
+    update_fields = {k: v for k, v in {
+        "risk_per_trade": risk_per_trade,
+        "max_positions": max_positions,
+        "max_daily_loss": max_daily_loss,
+        "min_rr_ratio": min_rr_ratio,
+        "breakeven_rr": breakeven_rr,
+        "trailing_activation": trailing_activation,
+        "ai_threshold": ai_threshold,
+        "session_filter": session_filter
+    }.items() if v is not None}
+    
+    update_fields["updated_at"] = datetime.now(timezone.utc).isoformat()
+    
+    await db.forex_auto_settings.update_one(
+        {"user_id": user["id"], "broker": broker},
+        {"$set": update_fields},
+        upsert=True
+    )
+    
+    return {
+        "success": True,
+        "message": "Settings updated",
+        "settings": auto_trader.get_status()["settings"]
+    }
+
+@api_router.get("/forex/auto-trader/signals")
+async def get_forex_signals(broker: str = "fxopen", user: dict = Depends(require_user)):
+    """Get current forex signals."""
+    auto_trader = get_forex_auto_trader(user["id"], broker, db)
+    return {
+        "signals": auto_trader.signals,
+        "total": len(auto_trader.signals),
+        "valid": len([s for s in auto_trader.signals if s.get("valid")]),
+        "last_scan": auto_trader.last_scan
+    }
+
+@api_router.get("/forex/money-management/status")
+async def get_money_management_status(broker: str = "fxopen", user: dict = Depends(require_user)):
+    """Get money management status and open positions."""
+    auto_trader = get_forex_auto_trader(user["id"], broker, db)
+    mm = auto_trader.money_manager
+    
+    return {
+        "trading_paused": mm.trading_paused,
+        "pause_reason": mm.pause_reason,
+        "daily_pnl": mm.daily_pnl,
+        "weekly_pnl": mm.weekly_pnl,
+        "open_positions": len(mm.open_positions),
+        "positions": mm.open_positions,
+        "settings": {
+            "max_risk_per_trade": mm.max_risk_per_trade,
+            "max_positions": mm.max_positions,
+            "max_daily_loss": mm.max_daily_loss,
+            "max_weekly_loss": mm.max_weekly_loss,
+            "min_rr_ratio": mm.min_rr_ratio,
+            "breakeven_rr": mm.breakeven_rr,
+            "trailing_stop_activation": mm.trailing_stop_activation,
+            "partial_tp_percent": mm.partial_tp_percent,
+            "session_filter": mm.session_filter
+        }
+    }
+
 # ============ CRYPTO TRADING ENDPOINTS ============
 
 class CryptoKeysInput(BaseModel):
