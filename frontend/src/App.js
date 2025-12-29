@@ -2897,6 +2897,294 @@ const SettingsPage = ({ store }) => {
   );
 };
 
+// User Settings Page - For regular users to manage their account
+const UserSettingsPage = ({ store }) => {
+  const [passwordForm, setPasswordForm] = useState({
+    oldPassword: "",
+    newPassword: "",
+    confirmPassword: ""
+  });
+  const [walletForm, setWalletForm] = useState({
+    walletAddress: store.user?.withdrawal_wallet || "",
+    network: store.user?.withdrawal_network || "TRC20"
+  });
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState({ type: "", text: "" });
+
+  const handleChangePassword = async () => {
+    if (!passwordForm.oldPassword || !passwordForm.newPassword) {
+      setMessage({ type: "error", text: "Please fill in all password fields" });
+      return;
+    }
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      setMessage({ type: "error", text: "New passwords do not match" });
+      return;
+    }
+    if (passwordForm.newPassword.length < 6) {
+      setMessage({ type: "error", text: "Password must be at least 6 characters" });
+      return;
+    }
+
+    setLoading(true);
+    try {
+      await api.changePassword(passwordForm.oldPassword, passwordForm.newPassword);
+      setMessage({ type: "success", text: "Password changed successfully!" });
+      setPasswordForm({ oldPassword: "", newPassword: "", confirmPassword: "" });
+    } catch (error) {
+      setMessage({ type: "error", text: error.response?.data?.detail || "Failed to change password" });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleUpdateWallet = async () => {
+    if (!walletForm.walletAddress) {
+      setMessage({ type: "error", text: "Please enter a wallet address" });
+      return;
+    }
+
+    setLoading(true);
+    try {
+      await api.updateWithdrawalWallet(walletForm.walletAddress, walletForm.network);
+      setMessage({ type: "success", text: "Withdrawal wallet updated successfully!" });
+      // Update local user state
+      store.updateState({
+        user: {
+          ...store.user,
+          withdrawal_wallet: walletForm.walletAddress,
+          withdrawal_network: walletForm.network
+        }
+      });
+    } catch (error) {
+      setMessage({ type: "error", text: error.response?.data?.detail || "Failed to update wallet" });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center gap-3">
+        <div className="p-3 bg-gradient-to-br from-blue-500 to-purple-600 rounded-xl">
+          <Settings className="w-6 h-6 text-white" />
+        </div>
+        <div>
+          <h1 className="text-2xl font-bold text-white">Account Settings</h1>
+          <p className="text-slate-400">Manage your profile and security</p>
+        </div>
+      </div>
+
+      {/* Status Message */}
+      {message.text && (
+        <div className={`p-4 rounded-xl border ${
+          message.type === "success" 
+            ? "bg-green-500/10 border-green-500/30 text-green-400" 
+            : "bg-red-500/10 border-red-500/30 text-red-400"
+        }`}>
+          <div className="flex items-center gap-2">
+            {message.type === "success" ? (
+              <CheckCircle className="w-5 h-5" />
+            ) : (
+              <AlertTriangle className="w-5 h-5" />
+            )}
+            <span>{message.text}</span>
+          </div>
+        </div>
+      )}
+
+      <div className="grid lg:grid-cols-2 gap-6">
+        {/* Profile Information */}
+        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+          <h2 className="text-lg font-medium text-white mb-4 flex items-center gap-2">
+            <Users className="w-5 h-5 text-blue-400" />
+            Profile Information
+          </h2>
+          <div className="space-y-4">
+            <div className="flex items-center gap-4 p-4 bg-slate-700/50 rounded-lg">
+              <div className="w-16 h-16 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center">
+                <span className="text-2xl font-bold text-white">
+                  {store.user?.username?.[0]?.toUpperCase() || "U"}
+                </span>
+              </div>
+              <div>
+                <p className="text-lg font-medium text-white">{store.user?.username || "User"}</p>
+                <p className="text-slate-400">{store.user?.email || "No email"}</p>
+              </div>
+            </div>
+            
+            <div className="space-y-3">
+              <div className="flex items-center justify-between p-3 bg-slate-700/30 rounded-lg">
+                <span className="text-slate-400">User ID</span>
+                <span className="text-white font-mono text-sm">{store.user?.id?.slice(0, 8) || "N/A"}...</span>
+              </div>
+              <div className="flex items-center justify-between p-3 bg-slate-700/30 rounded-lg">
+                <span className="text-slate-400">Referral Code</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-blue-400 font-mono">{store.user?.referral_code || "N/A"}</span>
+                  {store.user?.referral_code && (
+                    <button
+                      onClick={() => {
+                        navigator.clipboard.writeText(store.user.referral_code);
+                        setMessage({ type: "success", text: "Referral code copied!" });
+                      }}
+                      className="p-1 hover:bg-slate-600 rounded"
+                    >
+                      <Copy className="w-4 h-4 text-slate-400" />
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center justify-between p-3 bg-slate-700/30 rounded-lg">
+                <span className="text-slate-400">Account Status</span>
+                <span className={`px-2 py-1 rounded text-xs font-medium ${
+                  store.user?.active !== false 
+                    ? "bg-green-500/20 text-green-400" 
+                    : "bg-red-500/20 text-red-400"
+                }`}>
+                  {store.user?.active !== false ? "Active" : "Frozen"}
+                </span>
+              </div>
+              <div className="flex items-center justify-between p-3 bg-slate-700/30 rounded-lg">
+                <span className="text-slate-400">Member Since</span>
+                <span className="text-white">
+                  {store.user?.created_at 
+                    ? new Date(store.user.created_at).toLocaleDateString() 
+                    : "N/A"}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Change Password */}
+        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+          <h2 className="text-lg font-medium text-white mb-4 flex items-center gap-2">
+            <Lock className="w-5 h-5 text-yellow-400" />
+            Change Password
+          </h2>
+          <div className="space-y-4">
+            <div>
+              <label className="block text-slate-400 text-sm mb-2">Current Password</label>
+              <input
+                type="password"
+                value={passwordForm.oldPassword}
+                onChange={(e) => setPasswordForm({ ...passwordForm, oldPassword: e.target.value })}
+                placeholder="Enter current password"
+                className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2.5 focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-400 text-sm mb-2">New Password</label>
+              <input
+                type="password"
+                value={passwordForm.newPassword}
+                onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
+                placeholder="Enter new password"
+                className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2.5 focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-400 text-sm mb-2">Confirm New Password</label>
+              <input
+                type="password"
+                value={passwordForm.confirmPassword}
+                onChange={(e) => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })}
+                placeholder="Confirm new password"
+                className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2.5 focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+            <button
+              onClick={handleChangePassword}
+              disabled={loading}
+              className="w-full px-4 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-600 text-white rounded-lg transition-colors flex items-center justify-center gap-2"
+            >
+              {loading ? (
+                <RefreshCw className="w-4 h-4 animate-spin" />
+              ) : (
+                <Lock className="w-4 h-4" />
+              )}
+              Update Password
+            </button>
+          </div>
+        </div>
+
+        {/* Default Withdrawal Wallet */}
+        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+          <h2 className="text-lg font-medium text-white mb-4 flex items-center gap-2">
+            <Wallet className="w-5 h-5 text-green-400" />
+            Default Withdrawal Wallet
+          </h2>
+          <p className="text-slate-400 text-sm mb-4">
+            Set your default wallet address for faster withdrawals.
+          </p>
+          <div className="space-y-4">
+            <div>
+              <label className="block text-slate-400 text-sm mb-2">Wallet Address</label>
+              <input
+                type="text"
+                value={walletForm.walletAddress}
+                onChange={(e) => setWalletForm({ ...walletForm, walletAddress: e.target.value })}
+                placeholder="Enter your wallet address"
+                className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2.5 focus:border-blue-500 focus:outline-none font-mono text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-400 text-sm mb-2">Network</label>
+              <select
+                value={walletForm.network}
+                onChange={(e) => setWalletForm({ ...walletForm, network: e.target.value })}
+                className="w-full bg-slate-700 border border-slate-600 text-white rounded-lg px-4 py-2.5 focus:border-blue-500 focus:outline-none"
+              >
+                <option value="TRC20">TRC20 (USDT)</option>
+                <option value="ERC20">ERC20 (USDT/ETH)</option>
+                <option value="BTC">Bitcoin</option>
+              </select>
+            </div>
+            <button
+              onClick={handleUpdateWallet}
+              disabled={loading}
+              className="w-full px-4 py-2.5 bg-green-600 hover:bg-green-700 disabled:bg-slate-600 text-white rounded-lg transition-colors flex items-center justify-center gap-2"
+            >
+              {loading ? (
+                <RefreshCw className="w-4 h-4 animate-spin" />
+              ) : (
+                <Wallet className="w-4 h-4" />
+              )}
+              Save Wallet
+            </button>
+          </div>
+        </div>
+
+        {/* Account Statistics */}
+        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+          <h2 className="text-lg font-medium text-white mb-4 flex items-center gap-2">
+            <BarChart3 className="w-5 h-5 text-purple-400" />
+            Account Overview
+          </h2>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="p-4 bg-gradient-to-br from-blue-500/10 to-blue-600/5 border border-blue-500/20 rounded-xl">
+              <p className="text-slate-400 text-sm">Balance</p>
+              <p className="text-xl font-bold text-blue-400">${(store.user?.balance || 0).toFixed(2)}</p>
+            </div>
+            <div className="p-4 bg-gradient-to-br from-green-500/10 to-green-600/5 border border-green-500/20 rounded-xl">
+              <p className="text-slate-400 text-sm">Profit</p>
+              <p className="text-xl font-bold text-green-400">${(store.user?.profit || 0).toFixed(2)}</p>
+            </div>
+            <div className="p-4 bg-gradient-to-br from-yellow-500/10 to-yellow-600/5 border border-yellow-500/20 rounded-xl">
+              <p className="text-slate-400 text-sm">Rewards</p>
+              <p className="text-xl font-bold text-yellow-400">${(store.user?.reward || 0).toFixed(2)}</p>
+            </div>
+            <div className="p-4 bg-gradient-to-br from-purple-500/10 to-purple-600/5 border border-purple-500/20 rounded-xl">
+              <p className="text-slate-400 text-sm">Referrals</p>
+              <p className="text-xl font-bold text-purple-400">{store.user?.referral_count || 0}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 function App() {
   const store = useStore();
   const [activeTab, setActiveTab] = useState("dashboard");
