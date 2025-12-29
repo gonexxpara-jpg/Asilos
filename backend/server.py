@@ -511,6 +511,150 @@ class UserTradeMode(BaseModel):
     mode: str = "pool"  # live, pool
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
+# ============ SUBSCRIPTION MODELS ============
+
+class SubscriptionTier(BaseModel):
+    """Subscription tier configuration"""
+    id: str
+    name: str
+    price_monthly: float
+    price_yearly: float  # With discount
+    features: List[str]
+    max_trades_per_day: int  # -1 for unlimited
+    allowed_pairs: List[str]  # Empty list for all
+    bot_access: bool
+    priority_signals: bool
+    copy_trade_access: bool
+
+# Define subscription tiers
+SUBSCRIPTION_TIERS = {
+    "free": {
+        "id": "free",
+        "name": "Free",
+        "price_monthly": 0,
+        "price_yearly": 0,
+        "features": ["View signals only", "Basic market data", "Demo trading"],
+        "max_trades_per_day": 0,
+        "allowed_pairs": [],
+        "bot_access": False,
+        "priority_signals": False,
+        "copy_trade_access": False
+    },
+    "basic": {
+        "id": "basic",
+        "name": "Basic",
+        "price_monthly": 49,
+        "price_yearly": 470,  # ~20% discount
+        "features": ["5 trades/day", "Major pairs only", "Basic bot access", "Email support"],
+        "max_trades_per_day": 5,
+        "allowed_pairs": ["EURUSD", "GBPUSD", "USDJPY", "XAUUSD", "BTCUSDT", "ETHUSDT"],
+        "bot_access": True,
+        "priority_signals": False,
+        "copy_trade_access": False
+    },
+    "pro": {
+        "id": "pro",
+        "name": "Pro",
+        "price_monthly": 99,
+        "price_yearly": 950,  # ~20% discount
+        "features": ["Unlimited trades", "All pairs", "Full bot access", "Copy trading", "Priority support"],
+        "max_trades_per_day": -1,
+        "allowed_pairs": [],  # All pairs
+        "bot_access": True,
+        "priority_signals": False,
+        "copy_trade_access": True
+    },
+    "vip": {
+        "id": "vip",
+        "name": "VIP",
+        "price_monthly": 299,
+        "price_yearly": 2870,  # ~20% discount
+        "features": ["All Pro features", "Priority signals", "1-on-1 support", "Custom strategies", "Early access"],
+        "max_trades_per_day": -1,
+        "allowed_pairs": [],
+        "bot_access": True,
+        "priority_signals": True,
+        "copy_trade_access": True
+    }
+}
+
+class Subscription(BaseModel):
+    """User subscription"""
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    user_id: str
+    tier: str  # free, basic, pro, vip
+    billing_cycle: str = "monthly"  # monthly, yearly
+    price_paid: float = 0.0
+    payment_method: str = "crypto"  # crypto, stripe
+    payment_tx_hash: Optional[str] = None
+    status: str = "active"  # active, expired, cancelled, pending
+    started_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    expires_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc) + timedelta(days=30))
+    auto_renew: bool = True
+    trades_today: int = 0
+    last_trade_date: Optional[str] = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class SubscriptionPayment(BaseModel):
+    """Subscription payment record"""
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    user_id: str
+    subscription_id: str
+    tier: str
+    amount: float
+    currency: str = "USDT"
+    payment_method: str = "crypto"
+    tx_hash: Optional[str] = None
+    status: str = "pending"  # pending, confirmed, failed
+    referrer_id: Optional[str] = None  # For commission tracking
+    commission_paid: float = 0.0
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+# ============ COMMISSION SETTINGS ============
+
+# Subscription referral commission (10% across 10 levels)
+SUBSCRIPTION_REFERRAL_LEVELS = {
+    1: 5.0,   # Level 1: 5%
+    2: 2.0,   # Level 2: 2%
+    3: 1.0,   # Level 3: 1%
+    4: 0.5,   # Level 4: 0.5%
+    5: 0.5,   # Level 5: 0.5%
+    6: 0.3,   # Level 6: 0.3%
+    7: 0.3,   # Level 7: 0.3%
+    8: 0.2,   # Level 8: 0.2%
+    9: 0.1,   # Level 9: 0.1%
+    10: 0.1,  # Level 10: 0.1%
+}  # Total: 10%
+
+# Pool investment referral commission (2% across 10 levels)
+POOL_REFERRAL_LEVELS = {
+    1: 1.0,   # Level 1: 1%
+    2: 0.3,   # Level 2: 0.3%
+    3: 0.2,   # Level 3: 0.2%
+    4: 0.1,   # Level 4: 0.1%
+    5: 0.1,   # Level 5: 0.1%
+    6: 0.1,   # Level 6: 0.1%
+    7: 0.05,  # Level 7: 0.05%
+    8: 0.05,  # Level 8: 0.05%
+    9: 0.05,  # Level 9: 0.05%
+    10: 0.05, # Level 10: 0.05%
+}  # Total: 2%
+
+# ============ BROKER CREDENTIALS MODEL ============
+
+class BrokerCredentials(BaseModel):
+    """User's broker API credentials"""
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    user_id: str
+    broker: str  # fxopen, icmarkets, binance, bybit
+    account_id: Optional[str] = None
+    api_key: str
+    api_secret: str
+    server: Optional[str] = None  # MT4/MT5 server
+    testnet: bool = True  # Paper trading mode
+    active: bool = True
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
 # ============ SMC TRADING LOGIC ============
 
 # Initialize core trading modules
