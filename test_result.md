@@ -325,6 +325,126 @@ backend:
         agent: "testing"
         comment: "✅ Win Rate APIs fully working. GET /api/user/win-rate/{user_id} returns individual user statistics (total_trades, win_rate, total_profit, net_pnl, etc.). GET /api/stats/overall-win-rate returns platform-wide statistics (overall_win_rate=27.71%, total_trades=83, unique_traders=2, net_platform_pnl=306.46). Win rate calculation correctly handles closed trades only and accounts for break-even trades (35 break-even trades detected)."
 
+  - task: "Forex Auto-Trader Start API"
+    implemented: true
+    working: false
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: false
+        agent: "testing"
+        comment: "❌ POST /api/forex/auto-trader/start requires broker API credentials to be configured first. Returns HTTP 400: 'Please configure FXOPEN API credentials first'. Endpoint exists and validates properly but needs broker setup."
+
+  - task: "Forex Auto-Trader Status API"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ GET /api/forex/auto-trader/status working correctly. Returns status with active=false, broker=fxopen, and other status fields."
+
+  - task: "Forex Auto-Trader Scan API"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ POST /api/forex/auto-trader/scan working correctly. Successfully scans markets and returns 4 signals with SMC analysis."
+
+  - task: "Forex Auto-Trader Signals API"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ GET /api/forex/auto-trader/signals working correctly. Returns signals with complete SMC analysis including symbol, direction, entry, stop_loss, take_profit, risk_reward, ai_score, structure, liquidity, order_block, fvg, crt, tbs, confirmation, signal_strength."
+
+  - task: "Forex Auto-Trader Execute Signal API"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ POST /api/forex/auto-trader/execute/{signal_id} working correctly. Properly validates signal existence and returns appropriate error for non-existent signals."
+
+  - task: "Forex Auto-Trader Execute All API"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ POST /api/forex/auto-trader/execute-all working correctly. Returns execution summary with executed=0, failed=0 when no valid signals available."
+
+  - task: "Forex Auto-Trader Manage Positions API"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ POST /api/forex/auto-trader/manage-positions working correctly. Returns position management status with actions=[], open_positions=0."
+
+  - task: "Forex Auto-Trader Settings Update API"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ PUT /api/forex/auto-trader/settings working correctly. Successfully updates settings including max_risk_per_trade=1.5, max_positions=5, breakeven_rr=1.0, trailing_activation=1.5."
+
+  - task: "Forex Money Management Status API"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ GET /api/forex/money-management/status working correctly. Returns money management status with trading_paused, daily_pnl, weekly_pnl, open_positions, and settings fields."
+
+  - task: "Forex Auto-Trader Stop API"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ POST /api/forex/auto-trader/stop working correctly. Successfully stops auto-trader and returns success=true message."
+
 frontend:
   - task: "User Settings Page"
     implemented: true
