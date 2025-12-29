@@ -234,9 +234,11 @@ const api = {
 const Sidebar = ({ activeTab, setActiveTab, sidebarOpen, setSidebarOpen, botActive, isAdmin }) => {
   const userTabs = [
     { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+    { id: "subscription", label: "Subscription", icon: Crown, highlight: true },
     { id: "bot", label: "Auto Bot", icon: Bot, highlight: botActive },
     { id: "pool", label: "Pool Trading", icon: PiggyBank },
     { id: "crypto", label: "Crypto Trading", icon: TrendingUp },
+    { id: "forex", label: "Forex Trading", icon: Globe },
     { id: "signals", label: "Signals", icon: Zap },
     { id: "trades", label: "Trades", icon: Target },
     { id: "copytrade", label: "Copy Trade", icon: Copy },
@@ -254,6 +256,7 @@ const Sidebar = ({ activeTab, setActiveTab, sidebarOpen, setSidebarOpen, botActi
     { id: "admin-users", label: "Manage Users", icon: Users },
     { id: "admin-withdrawals", label: "Withdrawals", icon: Download },
     { id: "admin-payments", label: "Payments", icon: CreditCard },
+    { id: "admin-subscriptions", label: "Subscriptions", icon: Crown },
     { id: "admin-landing", label: "Edit Landing Page", icon: Edit3 },
     { id: "admin-rankings", label: "Ranking Settings", icon: Trophy },
     { id: "admin-pool", label: "Pool Settings", icon: PiggyBank },
