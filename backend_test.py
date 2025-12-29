@@ -2570,7 +2570,7 @@ class APITester:
         # Site settings tests
         self.test_get_public_site_settings()
         self.test_get_admin_site_settings()
-        self.test_update_admin_site_settings()
+        self.test_update_site_settings()
         self.test_site_settings_persistence()
         
         # Win rate statistics tests
