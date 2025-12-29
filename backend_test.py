@@ -2481,181 +2481,134 @@ class APITester:
     def run_all_tests(self):
         """Run all backend API tests"""
         print("🚀 Starting Dealpha Trading Platform Backend API Tests")
-        print(f"Base URL: {BASE_URL}")
-        print("Testing: Trading Bot Flow + Core Module Integration")
+        print(f"📡 Base URL: {BASE_URL}")
+        print("=" * 80)
         
-        # Test admin authentication first
+        # Authentication first
         if not self.test_admin_login():
-            print("\n❌ Admin login failed - skipping admin-only tests")
-            # Still run public tests
-            self.test_smc_analyze()
-            self.test_get_signals()
-            self.test_core_module_integration()
-        else:
-            # Run all trading bot flow tests
-            print("\n🤖 Testing Trading Bot APIs...")
-            self.test_bot_status()
-            self.test_bot_start()
-            self.test_bot_stats()
-            self.test_bot_stop()
-            
-            print("\n📊 Testing SMC Analysis APIs...")
-            self.test_smc_analyze()
-            self.test_get_signals()
-            
-            print("\n📈 Testing Dashboard APIs...")
-            self.test_dashboard_stats()
-            self.test_get_trades()
-            
-            print("\n🔧 Testing Core Module Integration...")
-            self.test_core_module_integration()
-            
-            print("\n📋 Testing Admin Downloads APIs...")
-            self.test_admin_downloads_list()
-            self.test_admin_download_zip_file()
-            self.test_admin_download_documentation()
-            self.test_admin_documentation_pool_trading_content()
-            self.test_admin_downloads_authentication_required()
-            
-            print("\n📋 Testing Legacy Ranking APIs...")
-            self.test_ranking_settings_get()
-            self.test_ranking_settings_update()
-            self.test_user_ranking_get()
-            self.test_claim_tier_reward()
-            self.test_leaderboard_get()
-            
-            print("\n🏊 Testing Pool Trading APIs...")
-            self.test_pool_settings_get()
-            self.test_pool_settings_update()
-            self.test_pool_invest()
-            self.test_pool_investments_get()
-            self.test_pool_transactions_get()
-            self.test_pool_withdraw()
-            self.test_pool_stats()
-            self.test_trade_mode_get()
-            self.test_trade_mode_set()
-            self.test_pool_calculate_returns()
-            
-            print("\n🎯 Testing Pool Trading Monthly Profit Targets...")
-            self.test_pool_settings_monthly_targets()
-            self.test_pool_yearly_overview()
-            self.test_pool_monthly_calendar()
-            self.test_pool_update_monthly_targets()
-            self.test_pool_monthly_targets_ai_calculation()
-            
-            print("\n⚙️ Testing Site Settings APIs...")
-            self.test_get_public_site_settings()
-            self.test_get_admin_site_settings()
-            self.test_update_site_settings()
-            self.test_site_settings_persistence()
-            
-            print("\n📊 Testing Win Rate APIs...")
-            self.test_get_user_win_rate()
-            self.test_get_overall_win_rate()
-            self.test_win_rate_calculation_from_closed_trades()
-            
-            print("\n₿ Testing Crypto Auto-Trading APIs...")
-            self.test_crypto_pairs()
-            self.test_crypto_prices()
-            self.test_crypto_signals()
-            self.test_crypto_auto_trader_status()
-            self.test_crypto_auto_trader_start()
-            self.test_crypto_auto_trader_scan()
-            self.test_crypto_auto_trader_settings_get()
-            self.test_crypto_auto_trader_settings_update()
-            self.test_crypto_auto_trader_stop()
+            print("❌ Admin login failed - skipping authenticated tests")
+            return
         
-        # Summary
-        print("\n" + "="*60)
-        print("📊 DEALPHA TRADING PLATFORM TEST SUMMARY")
-        print("="*60)
+        # NEW SUBSCRIPTION AND BROKER INTEGRATION TESTS
+        print("\n🔥 TESTING NEW SUBSCRIPTION & BROKER FEATURES")
+        print("-" * 50)
         
-        passed = sum(1 for r in self.test_results if r["success"])
-        total = len(self.test_results)
+        # Subscription API tests
+        self.test_subscription_tiers()
+        self.test_my_subscription()
+        self.test_subscription_subscribe()
+        self.test_subscription_check_access()
         
-        # Group results by category
-        trading_bot_tests = [r for r in self.test_results if any(keyword in r["test"].lower() for keyword in ["bot", "trading"])]
-        smc_tests = [r for r in self.test_results if any(keyword in r["test"].lower() for keyword in ["smc", "analysis", "signals"])]
-        dashboard_tests = [r for r in self.test_results if any(keyword in r["test"].lower() for keyword in ["dashboard", "trades", "stats"])]
-        core_tests = [r for r in self.test_results if "core module" in r["test"].lower()]
-        auth_tests = [r for r in self.test_results if "login" in r["test"].lower()]
-        pool_tests = [r for r in self.test_results if any(keyword in r["test"].lower() for keyword in ["pool", "trade mode"])]
-        ranking_tests = [r for r in self.test_results if any(keyword in r["test"].lower() for keyword in ["ranking", "leaderboard", "tier"])]
-        downloads_tests = [r for r in self.test_results if any(keyword in r["test"].lower() for keyword in ["download", "documentation"])]
-        crypto_tests = [r for r in self.test_results if any(keyword in r["test"].lower() for keyword in ["crypto", "auto-trader", "pairs", "prices"])]
-        site_settings_tests = [r for r in self.test_results if any(keyword in r["test"].lower() for keyword in ["site settings", "public site", "admin site"])]
-        win_rate_tests = [r for r in self.test_results if any(keyword in r["test"].lower() for keyword in ["win rate", "overall win", "user win"])]
+        # Broker API tests
+        self.test_supported_brokers()
+        self.test_broker_credentials_save()
+        self.test_broker_credentials_get()
         
-        print("\n🔐 AUTHENTICATION:")
-        for result in auth_tests:
-            status = "✅" if result["success"] else "❌"
-            print(f"  {status} {result['test']}")
+        # Forex Trading API tests
+        self.test_forex_pairs()
+        self.test_forex_trades()
         
-        print("\n🤖 TRADING BOT APIS:")
-        for result in trading_bot_tests:
-            status = "✅" if result["success"] else "❌"
-            print(f"  {status} {result['test']}")
+        # Admin Subscription API tests
+        self.test_admin_subscriptions()
+        self.test_admin_subscription_payments()
+        self.test_admin_commission_stats()
         
-        print("\n📊 SMC ANALYSIS APIS:")
-        for result in smc_tests:
-            status = "✅" if result["success"] else "❌"
-            print(f"  {status} {result['test']}")
+        # Pool Investment Commission test
+        self.test_pool_investment_commission()
         
-        print("\n📈 DASHBOARD APIS:")
-        for result in dashboard_tests:
-            status = "✅" if result["success"] else "❌"
-            print(f"  {status} {result['test']}")
+        print("\n📊 EXISTING FEATURE TESTS")
+        print("-" * 50)
         
-        print("\n🔧 CORE MODULE INTEGRATION:")
-        for result in core_tests:
-            status = "✅" if result["success"] else "❌"
-            print(f"  {status} {result['test']}")
+        # Core trading bot tests
+        self.test_bot_status()
+        self.test_bot_start()
+        self.test_bot_stop()
+        self.test_bot_stats()
         
-        print("\n🏊 POOL TRADING APIS:")
-        for result in pool_tests:
-            status = "✅" if result["success"] else "❌"
-            print(f"  {status} {result['test']}")
+        # SMC analysis tests
+        self.test_smc_analyze()
+        self.test_get_signals()
+        self.test_core_module_integration()
         
-        print("\n📥 ADMIN DOWNLOADS APIS:")
-        for result in downloads_tests:
-            status = "✅" if result["success"] else "❌"
-            print(f"  {status} {result['test']}")
+        # Dashboard and data tests
+        self.test_dashboard_stats()
+        self.test_get_trades()
         
-        print("\n🏆 RANKING SYSTEM APIS:")
-        for result in ranking_tests:
-            status = "✅" if result["success"] else "❌"
-            print(f"  {status} {result['test']}")
+        # Admin download tests
+        self.test_admin_downloads_list()
+        self.test_admin_download_zip_file()
+        self.test_admin_download_documentation()
+        self.test_admin_documentation_pool_trading_content()
+        self.test_admin_downloads_authentication_required()
         
-        print("\n⚙️ SITE SETTINGS APIS:")
-        for result in site_settings_tests:
-            status = "✅" if result["success"] else "❌"
-            print(f"  {status} {result['test']}")
+        # Ranking system tests
+        self.test_ranking_settings_get()
+        self.test_ranking_settings_update()
+        self.test_user_ranking_get()
+        self.test_claim_tier_reward()
+        self.test_leaderboard_get()
         
-        print("\n📊 WIN RATE APIS:")
-        for result in win_rate_tests:
-            status = "✅" if result["success"] else "❌"
-            print(f"  {status} {result['test']}")
+        # Pool trading tests
+        self.test_pool_settings_get()
+        self.test_pool_settings_update()
+        self.test_pool_invest()
+        self.test_pool_investments_get()
+        self.test_pool_transactions_get()
+        self.test_pool_withdraw()
+        self.test_pool_stats()
+        self.test_trade_mode_get()
+        self.test_trade_mode_set()
+        self.test_pool_calculate_returns()
         
-        print("\n₿ CRYPTO AUTO-TRADING APIS:")
-        for result in crypto_tests:
-            status = "✅" if result["success"] else "❌"
-            print(f"  {status} {result['test']}")
+        # Pool Trading Monthly Profit Targets tests
+        self.test_pool_settings_monthly_targets()
+        self.test_pool_yearly_overview()
+        self.test_pool_monthly_calendar()
+        self.test_pool_update_monthly_targets()
+        self.test_pool_monthly_targets_ai_calculation()
         
-        # Show any failures with details
-        failures = [r for r in self.test_results if not r["success"]]
-        if failures:
+        # Site settings tests
+        self.test_get_public_site_settings()
+        self.test_get_admin_site_settings()
+        self.test_update_admin_site_settings()
+        self.test_site_settings_persistence()
+        
+        # Win rate statistics tests
+        self.test_get_user_win_rate()
+        self.test_get_overall_win_rate()
+        self.test_win_rate_calculation()
+        
+        # Crypto auto-trading tests
+        self.test_crypto_signals()
+        self.test_crypto_auto_trader_status()
+        self.test_crypto_auto_trader_start()
+        self.test_crypto_auto_trader_scan()
+        self.test_crypto_auto_trader_settings_get()
+        self.test_crypto_auto_trader_settings_update()
+        self.test_crypto_auto_trader_stop()
+        self.test_crypto_pairs()
+        self.test_crypto_prices()
+        
+        # Print summary
+        print("\n" + "=" * 80)
+        print("📊 TEST SUMMARY")
+        print("=" * 80)
+        
+        passed = sum(1 for result in self.test_results if result["success"])
+        failed = len(self.test_results) - passed
+        
+        print(f"✅ Passed: {passed}")
+        print(f"❌ Failed: {failed}")
+        print(f"📈 Success Rate: {passed/len(self.test_results)*100:.1f}%")
+        
+        if failed > 0:
             print("\n❌ FAILED TESTS:")
-            for result in failures:
-                print(f"  • {result['test']}: {result['details']}")
+            for result in self.test_results:
+                if not result["success"]:
+                    print(f"   • {result['test']}: {result['details']}")
         
-        print(f"\n📊 OVERALL RESULTS: {passed}/{total} tests passed")
-        
-        if passed == total:
-            print("🎉 All Dealpha trading platform tests passed!")
-            return True
-        else:
-            print(f"⚠️  {total - passed} tests failed - see details above")
-            return False
+        print("\n🎯 Backend API testing completed!")
+        return passed, failed
 
 def main():
     """Main test runner"""
