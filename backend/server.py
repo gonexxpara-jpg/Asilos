@@ -3797,7 +3797,10 @@ async def invest_in_pool(
     )
     
     # Save investment
-    await db.pool_investments.insert_one(investment.model_dump())
+    inv_dict = investment.model_dump()
+    inv_dict["joined_at"] = inv_dict["joined_at"].isoformat()
+    inv_dict["lock_until"] = inv_dict["lock_until"].isoformat() if inv_dict["lock_until"] else None
+    await db.pool_investments.insert_one(inv_dict)
     
     # Update pool total
     await db.pool_settings.update_one(
@@ -3815,12 +3818,27 @@ async def invest_in_pool(
         balance_after=amount,
         description=f"Pool investment of ${amount}"
     )
-    await db.pool_transactions.insert_one(tx.model_dump())
+    tx_dict = tx.model_dump()
+    tx_dict["created_at"] = tx_dict["created_at"].isoformat()
+    await db.pool_transactions.insert_one(tx_dict)
+    
+    # Calculate and pay referral commissions (2% total across 10 levels)
+    commission_info = {}
+    if db_user.get("referred_by"):
+        commissions = await calculate_pool_investment_commission(amount, user_id)
+        if commissions:
+            await pay_referral_commissions(commissions, "pool_investment", investment.id)
+            commission_info = {
+                "referral_commission_paid": True,
+                "total_commission": round(sum(c["amount"] for c in commissions.values()), 2),
+                "levels_paid": len(commissions)
+            }
     
     return {
         "success": True,
-        "investment": investment.model_dump(),
-        "message": f"Successfully invested ${amount} in pool. Locked until {lock_until.strftime('%Y-%m-%d')}"
+        "investment": inv_dict,
+        "message": f"Successfully invested ${amount} in pool. Locked until {lock_until.strftime('%Y-%m-%d')}",
+        **commission_info
     }
 
 @api_router.get("/pool/investments/{user_id}")
