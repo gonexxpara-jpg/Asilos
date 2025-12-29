@@ -2576,7 +2576,7 @@ class APITester:
         # Win rate statistics tests
         self.test_get_user_win_rate()
         self.test_get_overall_win_rate()
-        self.test_win_rate_calculation()
+        self.test_win_rate_calculation_from_closed_trades()
         
         # Crypto auto-trading tests
         self.test_crypto_signals()
