@@ -1502,6 +1502,374 @@ async def change_password(old_password: str, new_password: str, user: dict = Dep
     )
     return {"success": True, "message": "Password changed"}
 
+# ============ SUBSCRIPTION ENDPOINTS ============
+
+@api_router.get("/subscriptions/tiers")
+async def get_subscription_tiers():
+    """Get available subscription tiers"""
+    return {"tiers": list(SUBSCRIPTION_TIERS.values())}
+
+@api_router.get("/subscriptions/my")
+async def get_my_subscription(user: dict = Depends(require_user)):
+    """Get current user's subscription"""
+    subscription = await get_user_subscription(user["id"])
+    
+    if not subscription:
+        # Return free tier info
+        return {
+            "subscription": None,
+            "tier": "free",
+            "tier_info": SUBSCRIPTION_TIERS["free"],
+            "has_bot_access": False,
+            "message": "No active subscription. Upgrade to access the trading bot."
+        }
+    
+    tier_info = SUBSCRIPTION_TIERS.get(subscription["tier"], SUBSCRIPTION_TIERS["free"])
+    
+    return {
+        "subscription": subscription,
+        "tier": subscription["tier"],
+        "tier_info": tier_info,
+        "has_bot_access": tier_info.get("bot_access", False),
+        "expires_at": subscription.get("expires_at"),
+        "trades_today": subscription.get("trades_today", 0),
+        "max_trades_per_day": tier_info.get("max_trades_per_day", 0)
+    }
+
+@api_router.post("/subscriptions/subscribe")
+async def create_subscription(
+    tier: str,
+    billing_cycle: str = "monthly",
+    tx_hash: Optional[str] = None,
+    user: dict = Depends(require_user)
+):
+    """Subscribe to a tier"""
+    if tier not in SUBSCRIPTION_TIERS:
+        raise HTTPException(status_code=400, detail="Invalid subscription tier")
+    
+    if tier == "free":
+        raise HTTPException(status_code=400, detail="Free tier doesn't require subscription")
+    
+    tier_config = SUBSCRIPTION_TIERS[tier]
+    
+    # Calculate price
+    if billing_cycle == "yearly":
+        price = tier_config["price_yearly"]
+        duration_days = 365
+    else:
+        price = tier_config["price_monthly"]
+        duration_days = 30
+    
+    # Check for existing active subscription
+    existing = await db.subscriptions.find_one({
+        "user_id": user["id"],
+        "status": "active"
+    })
+    
+    if existing:
+        # Extend existing subscription
+        current_expires = datetime.fromisoformat(existing["expires_at"].replace("Z", "+00:00")) if isinstance(existing["expires_at"], str) else existing["expires_at"]
+        new_expires = max(current_expires, datetime.now(timezone.utc)) + timedelta(days=duration_days)
+        
+        await db.subscriptions.update_one(
+            {"id": existing["id"]},
+            {"$set": {
+                "tier": tier,
+                "expires_at": new_expires.isoformat(),
+                "billing_cycle": billing_cycle,
+                "price_paid": existing.get("price_paid", 0) + price
+            }}
+        )
+        subscription_id = existing["id"]
+    else:
+        # Create new subscription
+        subscription = Subscription(
+            user_id=user["id"],
+            tier=tier,
+            billing_cycle=billing_cycle,
+            price_paid=price,
+            payment_tx_hash=tx_hash,
+            status="pending" if not tx_hash else "active",
+            expires_at=datetime.now(timezone.utc) + timedelta(days=duration_days)
+        )
+        
+        sub_dict = subscription.model_dump()
+        sub_dict["started_at"] = sub_dict["started_at"].isoformat()
+        sub_dict["expires_at"] = sub_dict["expires_at"].isoformat()
+        sub_dict["created_at"] = sub_dict["created_at"].isoformat()
+        
+        await db.subscriptions.insert_one(sub_dict)
+        subscription_id = subscription.id
+    
+    # Create payment record
+    payment = SubscriptionPayment(
+        user_id=user["id"],
+        subscription_id=subscription_id,
+        tier=tier,
+        amount=price,
+        tx_hash=tx_hash,
+        status="pending" if not tx_hash else "confirmed",
+        referrer_id=user.get("referred_by")
+    )
+    
+    payment_dict = payment.model_dump()
+    payment_dict["created_at"] = payment_dict["created_at"].isoformat()
+    await db.subscription_payments.insert_one(payment_dict)
+    
+    # Calculate and pay referral commissions if payment confirmed
+    if tx_hash and user.get("referred_by"):
+        commissions = await calculate_subscription_commission(price, user["id"])
+        if commissions:
+            await pay_referral_commissions(commissions, "subscription", subscription_id)
+            
+            # Update payment record with commission info
+            total_commission = sum(c["amount"] for c in commissions.values())
+            await db.subscription_payments.update_one(
+                {"id": payment.id},
+                {"$set": {"commission_paid": total_commission}}
+            )
+    
+    return {
+        "success": True,
+        "subscription_id": subscription_id,
+        "payment_id": payment.id,
+        "tier": tier,
+        "price": price,
+        "billing_cycle": billing_cycle,
+        "status": "pending" if not tx_hash else "active",
+        "message": "Subscription created. Awaiting payment confirmation." if not tx_hash else "Subscription activated!"
+    }
+
+@api_router.post("/subscriptions/confirm-payment/{payment_id}")
+async def confirm_subscription_payment(payment_id: str, tx_hash: str, admin: dict = Depends(require_admin)):
+    """Admin: Confirm a subscription payment"""
+    payment = await db.subscription_payments.find_one({"id": payment_id})
+    if not payment:
+        raise HTTPException(status_code=404, detail="Payment not found")
+    
+    if payment["status"] == "confirmed":
+        raise HTTPException(status_code=400, detail="Payment already confirmed")
+    
+    # Update payment
+    await db.subscription_payments.update_one(
+        {"id": payment_id},
+        {"$set": {"status": "confirmed", "tx_hash": tx_hash}}
+    )
+    
+    # Activate subscription
+    await db.subscriptions.update_one(
+        {"id": payment["subscription_id"]},
+        {"$set": {"status": "active", "payment_tx_hash": tx_hash}}
+    )
+    
+    # Pay referral commissions
+    user = await db.users.find_one({"id": payment["user_id"]})
+    if user and user.get("referred_by"):
+        commissions = await calculate_subscription_commission(payment["amount"], user["id"])
+        if commissions:
+            await pay_referral_commissions(commissions, "subscription", payment["subscription_id"])
+            
+            total_commission = sum(c["amount"] for c in commissions.values())
+            await db.subscription_payments.update_one(
+                {"id": payment_id},
+                {"$set": {"commission_paid": total_commission}}
+            )
+    
+    return {"success": True, "message": "Payment confirmed and subscription activated"}
+
+@api_router.get("/subscriptions/check-access")
+async def check_subscription_access(user: dict = Depends(require_user)):
+    """Check if user has bot access"""
+    access = await check_bot_access(user["id"])
+    return access
+
+@api_router.get("/subscriptions/history")
+async def get_subscription_history(user: dict = Depends(require_user)):
+    """Get user's subscription payment history"""
+    payments = await db.subscription_payments.find(
+        {"user_id": user["id"]},
+        {"_id": 0}
+    ).sort("created_at", -1).to_list(100)
+    
+    return {"payments": payments}
+
+@api_router.get("/admin/subscriptions")
+async def admin_get_subscriptions(status: Optional[str] = None, admin: dict = Depends(require_admin)):
+    """Admin: Get all subscriptions"""
+    query = {}
+    if status:
+        query["status"] = status
+    
+    subscriptions = await db.subscriptions.find(query, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    
+    # Get user info for each subscription
+    for sub in subscriptions:
+        user = await db.users.find_one({"id": sub["user_id"]}, {"_id": 0, "password_hash": 0})
+        sub["user"] = user
+    
+    return {"subscriptions": subscriptions, "total": len(subscriptions)}
+
+@api_router.get("/admin/subscription-payments")
+async def admin_get_subscription_payments(status: Optional[str] = None, admin: dict = Depends(require_admin)):
+    """Admin: Get all subscription payments"""
+    query = {}
+    if status:
+        query["status"] = status
+    
+    payments = await db.subscription_payments.find(query, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    
+    return {"payments": payments, "total": len(payments)}
+
+@api_router.get("/admin/commission-stats")
+async def admin_get_commission_stats(admin: dict = Depends(require_admin)):
+    """Admin: Get commission statistics"""
+    # Get all commission transactions
+    commissions = await db.commission_transactions.find({}, {"_id": 0}).to_list(10000)
+    
+    subscription_total = sum(c["amount"] for c in commissions if c.get("source") == "subscription")
+    pool_total = sum(c["amount"] for c in commissions if c.get("source") == "pool_investment")
+    
+    # Get subscription revenue
+    payments = await db.subscription_payments.find({"status": "confirmed"}, {"_id": 0}).to_list(10000)
+    subscription_revenue = sum(p["amount"] for p in payments)
+    
+    return {
+        "subscription_commission_paid": round(subscription_total, 2),
+        "pool_commission_paid": round(pool_total, 2),
+        "total_commission_paid": round(subscription_total + pool_total, 2),
+        "subscription_revenue": round(subscription_revenue, 2),
+        "total_transactions": len(commissions)
+    }
+
+# ============ BROKER CREDENTIALS ENDPOINTS ============
+
+@api_router.get("/brokers/supported")
+async def get_supported_brokers():
+    """Get list of supported brokers"""
+    return {
+        "brokers": [
+            {
+                "id": "fxopen",
+                "name": "FXOpen",
+                "type": "forex",
+                "description": "Forex & CFD trading via REST API",
+                "requires": ["account_id", "api_key", "api_secret"],
+                "testnet_available": True
+            },
+            {
+                "id": "icmarkets",
+                "name": "IC Markets",
+                "type": "forex",
+                "description": "Forex & CFD trading via cTrader/MT5 API",
+                "requires": ["account_id", "api_key", "api_secret", "server"],
+                "testnet_available": True
+            },
+            {
+                "id": "binance",
+                "name": "Binance",
+                "type": "crypto",
+                "description": "Cryptocurrency spot & futures trading",
+                "requires": ["api_key", "api_secret"],
+                "testnet_available": True
+            },
+            {
+                "id": "bybit",
+                "name": "Bybit",
+                "type": "crypto",
+                "description": "Cryptocurrency derivatives trading",
+                "requires": ["api_key", "api_secret"],
+                "testnet_available": True
+            }
+        ]
+    }
+
+@api_router.post("/brokers/credentials")
+async def save_broker_credentials(
+    broker: str,
+    api_key: str,
+    api_secret: str,
+    account_id: Optional[str] = None,
+    server: Optional[str] = None,
+    testnet: bool = True,
+    user: dict = Depends(require_user)
+):
+    """Save broker API credentials"""
+    # Check subscription for bot access
+    access = await check_bot_access(user["id"])
+    if not access["has_access"]:
+        raise HTTPException(
+            status_code=403, 
+            detail=f"Bot access required. {access.get('reason', 'Please upgrade your subscription.')}"
+        )
+    
+    valid_brokers = ["fxopen", "icmarkets", "binance", "bybit"]
+    if broker not in valid_brokers:
+        raise HTTPException(status_code=400, detail=f"Invalid broker. Supported: {valid_brokers}")
+    
+    # Check if credentials already exist for this broker
+    existing = await db.broker_credentials.find_one({
+        "user_id": user["id"],
+        "broker": broker
+    })
+    
+    credentials = BrokerCredentials(
+        user_id=user["id"],
+        broker=broker,
+        account_id=account_id,
+        api_key=api_key,
+        api_secret=api_secret,
+        server=server,
+        testnet=testnet
+    )
+    
+    cred_dict = credentials.model_dump()
+    cred_dict["created_at"] = cred_dict["created_at"].isoformat()
+    
+    if existing:
+        await db.broker_credentials.update_one(
+            {"id": existing["id"]},
+            {"$set": {
+                "api_key": api_key,
+                "api_secret": api_secret,
+                "account_id": account_id,
+                "server": server,
+                "testnet": testnet,
+                "updated_at": datetime.now(timezone.utc).isoformat()
+            }}
+        )
+        return {"success": True, "message": f"{broker.upper()} credentials updated"}
+    else:
+        await db.broker_credentials.insert_one(cred_dict)
+        return {"success": True, "message": f"{broker.upper()} credentials saved"}
+
+@api_router.get("/brokers/credentials")
+async def get_my_broker_credentials(user: dict = Depends(require_user)):
+    """Get user's broker credentials (masked)"""
+    credentials = await db.broker_credentials.find(
+        {"user_id": user["id"], "active": True},
+        {"_id": 0}
+    ).to_list(10)
+    
+    # Mask sensitive data
+    for cred in credentials:
+        cred["api_key"] = cred["api_key"][:4] + "****" + cred["api_key"][-4:] if len(cred.get("api_key", "")) > 8 else "****"
+        cred["api_secret"] = "********"
+    
+    return {"credentials": credentials}
+
+@api_router.delete("/brokers/credentials/{broker}")
+async def delete_broker_credentials(broker: str, user: dict = Depends(require_user)):
+    """Delete broker credentials"""
+    result = await db.broker_credentials.delete_one({
+        "user_id": user["id"],
+        "broker": broker
+    })
+    
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Credentials not found")
+    
+    return {"success": True, "message": f"{broker.upper()} credentials deleted"}
+
 # ============ ADMIN ENDPOINTS ============
 
 # ============ SITE SETTINGS ENDPOINTS ============
