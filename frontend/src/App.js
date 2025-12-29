@@ -3578,8 +3578,24 @@ const ForexTradingPage = ({ store }) => {
   const [account, setAccount] = useState(null);
   const [credentials, setCredentials] = useState([]);
   const [showCredentialsModal, setShowCredentialsModal] = useState(false);
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [botAccess, setBotAccess] = useState(null);
-  const [activeTab, setActiveTab] = useState("trade");
+  const [activeTab, setActiveTab] = useState("signals");
+  
+  // Auto-trading state
+  const [autoTraderStatus, setAutoTraderStatus] = useState(null);
+  const [autoTradeEnabled, setAutoTradeEnabled] = useState(false);
+  const [signals, setSignals] = useState([]);
+  const [autoSettings, setAutoSettings] = useState({
+    risk_per_trade: 1.0,
+    max_positions: 3,
+    max_daily_loss: 3.0,
+    min_rr_ratio: 2.0,
+    breakeven_rr: 1.0,
+    trailing_activation: 1.5,
+    ai_threshold: 70,
+    session_filter: true
+  });
 
   // Credential form
   const [credForm, setCredForm] = useState({
@@ -3606,6 +3622,23 @@ const ForexTradingPage = ({ store }) => {
     }
   }, []);
 
+  const loadAutoStatus = useCallback(async () => {
+    try {
+      const [statusRes, signalsRes] = await Promise.all([
+        api.getForexAutoTraderStatus(selectedBroker),
+        api.getForexSignals(selectedBroker)
+      ]);
+      setAutoTraderStatus(statusRes.data);
+      setAutoTradeEnabled(statusRes.data.active);
+      setSignals(signalsRes.data.signals || []);
+      if (statusRes.data.settings) {
+        setAutoSettings(prev => ({ ...prev, ...statusRes.data.settings }));
+      }
+    } catch (error) {
+      console.error("Error loading auto-trader status:", error);
+    }
+  }, [selectedBroker]);
+
   const loadPositions = useCallback(async () => {
     if (!store.user?.id) return;
     try {
@@ -3622,25 +3655,22 @@ const ForexTradingPage = ({ store }) => {
     }
   }, [store.user?.id, selectedBroker]);
 
+  useEffect(() => { loadData(); }, [loadData]);
+  useEffect(() => { loadAutoStatus(); }, [loadAutoStatus]);
+  useEffect(() => { if (store.user?.id) loadPositions(); }, [loadPositions, store.user?.id]);
+  
+  // Refresh auto-trader status periodically
   useEffect(() => {
-    loadData();
-  }, [loadData]);
-
-  useEffect(() => {
-    if (store.user?.id) loadPositions();
-  }, [loadPositions, store.user?.id]);
+    if (autoTradeEnabled) {
+      const interval = setInterval(loadAutoStatus, 15000);
+      return () => clearInterval(interval);
+    }
+  }, [autoTradeEnabled, loadAutoStatus]);
 
   const saveCredentials = async () => {
     setLoading(true);
     try {
-      await api.saveBrokerCredentials(
-        credForm.broker,
-        credForm.apiKey,
-        credForm.apiSecret,
-        credForm.accountId || undefined,
-        credForm.server || undefined,
-        credForm.testnet
-      );
+      await api.saveBrokerCredentials(credForm.broker, credForm.apiKey, credForm.apiSecret, credForm.accountId || undefined, credForm.server || undefined, credForm.testnet);
       alert("Credentials saved successfully!");
       setShowCredentialsModal(false);
       setCredForm({ broker: "fxopen", accountId: "", apiKey: "", apiSecret: "", server: "", testnet: true });
