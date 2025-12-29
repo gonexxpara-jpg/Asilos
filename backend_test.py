@@ -2951,6 +2951,20 @@ class APITester:
         self.test_crypto_pairs()
         self.test_crypto_prices()
         
+        # Forex auto-trading tests
+        print("\n🔥 TESTING FOREX AUTO-TRADING WITH SMC INTEGRATION")
+        print("-" * 50)
+        self.test_forex_auto_trader_start()
+        self.test_forex_auto_trader_status()
+        self.test_forex_auto_trader_scan()
+        self.test_forex_auto_trader_signals()
+        self.test_forex_auto_trader_execute_signal()
+        self.test_forex_auto_trader_execute_all()
+        self.test_forex_auto_trader_manage_positions()
+        self.test_forex_auto_trader_settings_update()
+        self.test_forex_money_management_status()
+        self.test_forex_auto_trader_stop()
+        
         # Print summary
         print("\n" + "=" * 80)
         print("📊 TEST SUMMARY")
