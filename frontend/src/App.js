@@ -3919,7 +3919,7 @@ const ForexTradingPage = ({ store }) => {
 
       {/* Tabs */}
       <div className="flex gap-2 border-b border-slate-700 pb-2">
-        {["trade", "positions", "history"].map(tab => (
+        {["signals", "trade", "positions", "history"].map(tab => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
@@ -3927,16 +3927,143 @@ const ForexTradingPage = ({ store }) => {
               activeTab === tab ? "bg-slate-800 text-white" : "text-slate-400 hover:text-white"
             }`}
           >
-            {tab === "positions" ? `Positions (${positions.length})` : tab === "history" ? `History (${trades.length})` : tab}
+            {tab === "signals" ? `SMC Signals (${validSignals.length})` : 
+             tab === "positions" ? `Positions (${positions.length})` : 
+             tab === "history" ? `History (${trades.length})` : tab}
           </button>
         ))}
       </div>
+
+      {/* SMC Signals Tab */}
+      {activeTab === "signals" && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <button
+                onClick={scanMarkets}
+                disabled={loading}
+                className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-sm flex items-center gap-2"
+              >
+                <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+                Scan All Markets
+              </button>
+              <button
+                onClick={executeAllSignals}
+                disabled={loading || validSignals.length === 0}
+                className="px-4 py-2 bg-green-600 hover:bg-green-700 disabled:bg-slate-600 text-white rounded-lg text-sm flex items-center gap-2"
+              >
+                <Zap className="w-4 h-4" />
+                Execute All ({validSignals.length})
+              </button>
+            </div>
+            <span className="text-slate-400 text-sm">
+              {autoTraderStatus?.last_scan ? `Last scan: ${new Date(autoTraderStatus.last_scan).toLocaleTimeString()}` : ""}
+            </span>
+          </div>
+
+          {/* Signals Grid */}
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {signals.length === 0 ? (
+              <div className="col-span-full text-center py-12">
+                <Zap className="w-12 h-12 text-slate-600 mx-auto mb-3" />
+                <p className="text-slate-400">No signals. Click "Scan All Markets" to analyze forex pairs with SMC.</p>
+              </div>
+            ) : (
+              signals.slice(0, 18).map((signal, idx) => (
+                <div 
+                  key={signal.id || idx}
+                  className={`bg-slate-800 rounded-xl p-4 border ${
+                    signal.valid ? 'border-green-500/50' : 'border-slate-700'
+                  }`}
+                >
+                  <div className="flex justify-between items-start mb-3">
+                    <div>
+                      <span className="text-white font-bold text-lg">{signal.symbol}</span>
+                      {signal.valid && <span className="ml-2 px-2 py-0.5 bg-green-500/20 text-green-400 text-xs rounded">VALID</span>}
+                      {signal.signal_strength && (
+                        <span className={`ml-1 px-2 py-0.5 text-xs rounded ${
+                          signal.signal_strength === "STRONG" ? "bg-green-500/20 text-green-400" :
+                          signal.signal_strength === "MODERATE" ? "bg-yellow-500/20 text-yellow-400" :
+                          "bg-slate-500/20 text-slate-400"
+                        }`}>{signal.signal_strength}</span>
+                      )}
+                    </div>
+                    <span className={`px-2 py-1 rounded text-sm font-medium ${
+                      signal.direction === "BUY" ? "bg-green-500/20 text-green-400" : "bg-red-500/20 text-red-400"
+                    }`}>
+                      {signal.direction}
+                    </span>
+                  </div>
+                  
+                  {/* SMC Analysis */}
+                  <div className="grid grid-cols-3 gap-2 text-xs mb-3">
+                    <div>
+                      <p className="text-slate-500">Structure</p>
+                      <p className={`font-medium ${signal.structure?.includes("UP") ? "text-green-400" : signal.structure?.includes("DOWN") ? "text-red-400" : "text-yellow-400"}`}>
+                        {signal.structure || "—"}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-slate-500">Liquidity</p>
+                      <p className="text-purple-400 font-medium">{signal.liquidity || "—"}</p>
+                    </div>
+                    <div>
+                      <p className="text-slate-500">AI Score</p>
+                      <p className={`font-bold ${signal.ai_score >= 70 ? "text-green-400" : signal.ai_score >= 50 ? "text-yellow-400" : "text-red-400"}`}>
+                        {signal.ai_score}%
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Confirmations */}
+                  <div className="flex flex-wrap gap-1 mb-3">
+                    {signal.confirmation?.split("+").map((conf, i) => (
+                      <span key={i} className="px-2 py-0.5 bg-blue-500/20 text-blue-400 text-xs rounded">{conf}</span>
+                    ))}
+                    {signal.crt && <span className="px-2 py-0.5 bg-orange-500/20 text-orange-400 text-xs rounded">CRT</span>}
+                    {signal.tbs && <span className="px-2 py-0.5 bg-cyan-500/20 text-cyan-400 text-xs rounded">TBS</span>}
+                    {signal.order_block && <span className="px-2 py-0.5 bg-purple-500/20 text-purple-400 text-xs rounded">OB</span>}
+                    {signal.fvg && <span className="px-2 py-0.5 bg-pink-500/20 text-pink-400 text-xs rounded">FVG</span>}
+                  </div>
+
+                  {/* Entry/SL/TP */}
+                  <div className="grid grid-cols-3 gap-2 text-xs mb-3 bg-slate-700/50 rounded-lg p-2">
+                    <div>
+                      <p className="text-slate-500">Entry</p>
+                      <p className="text-white font-mono">{signal.entry?.toFixed(5)}</p>
+                    </div>
+                    <div>
+                      <p className="text-slate-500">SL</p>
+                      <p className="text-red-400 font-mono">{signal.stop_loss?.toFixed(5)}</p>
+                    </div>
+                    <div>
+                      <p className="text-slate-500">TP</p>
+                      <p className="text-green-400 font-mono">{signal.take_profit?.toFixed(5)}</p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400 text-xs">R:R {signal.risk_reward || 0}:1</span>
+                    <button
+                      onClick={() => executeSignal(signal.id)}
+                      disabled={loading || !signal.valid}
+                      className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-600 text-white text-sm rounded-lg"
+                    >
+                      Execute
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Trade Tab */}
       {activeTab === "trade" && (
         <div className="grid lg:grid-cols-2 gap-6">
           <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
-            <h2 className="text-lg font-medium text-white mb-4">Execute Trade</h2>
+            <h2 className="text-lg font-medium text-white mb-4">Manual Trade</h2>
             <div className="space-y-4">
               <div>
                 <label className="text-slate-400 text-sm">Pair</label>
