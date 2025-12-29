@@ -3714,20 +3714,111 @@ const ForexTradingPage = ({ store }) => {
     setLoading(false);
   };
 
+  // Auto-trading functions
+  const toggleAutoTrader = async () => {
+    setLoading(true);
+    try {
+      if (autoTradeEnabled) {
+        await api.stopForexAutoTrader(selectedBroker);
+        setAutoTradeEnabled(false);
+        alert("Forex auto-trader stopped");
+      } else {
+        await api.startForexAutoTrader(selectedBroker, autoSettings);
+        setAutoTradeEnabled(true);
+        alert("Forex auto-trader started! Will scan markets and execute trades.");
+      }
+      loadAutoStatus();
+    } catch (error) {
+      alert("Error: " + (error.response?.data?.detail || error.message));
+    }
+    setLoading(false);
+  };
+
+  const scanMarkets = async () => {
+    setLoading(true);
+    try {
+      const res = await api.scanForexMarkets(selectedBroker);
+      setSignals(res.data.signals || []);
+      alert(`Scan complete! Found ${res.data.valid_signals} valid signals out of ${res.data.total} pairs.`);
+    } catch (error) {
+      alert("Error: " + (error.response?.data?.detail || error.message));
+    }
+    setLoading(false);
+  };
+
+  const executeSignal = async (signalId) => {
+    setLoading(true);
+    try {
+      const res = await api.executeForexSignal(signalId, selectedBroker);
+      if (res.data.success) {
+        alert(`Trade executed: ${res.data.message}`);
+        loadPositions();
+        loadAutoStatus();
+      } else {
+        alert(`Trade blocked: ${res.data.reason}`);
+      }
+    } catch (error) {
+      alert("Error: " + (error.response?.data?.detail || error.message));
+    }
+    setLoading(false);
+  };
+
+  const executeAllSignals = async () => {
+    if (!window.confirm("Execute all valid signals? This will open multiple trades based on money management.")) return;
+    setLoading(true);
+    try {
+      const res = await api.executeAllForexSignals(selectedBroker);
+      alert(`Executed ${res.data.executed} trades, ${res.data.failed} failed.`);
+      loadPositions();
+      loadAutoStatus();
+    } catch (error) {
+      alert("Error: " + (error.response?.data?.detail || error.message));
+    }
+    setLoading(false);
+  };
+
+  const managePositions = async () => {
+    setLoading(true);
+    try {
+      const res = await api.manageForexPositions(selectedBroker);
+      if (res.data.actions?.length > 0) {
+        alert(`Position management: ${res.data.actions.map(a => `${a.type} on ${a.symbol}`).join(", ")}`);
+      } else {
+        alert("No position adjustments needed.");
+      }
+    } catch (error) {
+      alert("Error: " + (error.response?.data?.detail || error.message));
+    }
+    setLoading(false);
+  };
+
+  const saveAutoSettings = async () => {
+    setLoading(true);
+    try {
+      await api.updateForexAutoSettings(selectedBroker, autoSettings);
+      setShowSettingsModal(false);
+      alert("Settings saved!");
+    } catch (error) {
+      alert("Error: " + (error.response?.data?.detail || error.message));
+    }
+    setLoading(false);
+  };
+
   const hasCredentials = credentials.some(c => c.broker === selectedBroker);
+  const validSignals = signals.filter(s => s.valid);
 
   return (
     <div className="space-y-6">
-      {/* Header */}
+      {/* Header with Auto-Trade Controls */}
       <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-white flex items-center gap-2">
             <Globe className="w-6 h-6 text-green-400" />
-            Forex Trading
+            Forex Auto-Trading
           </h1>
-          <p className="text-slate-400 text-sm">Trade FX, Metals & Indices via FXOpen / IC Markets</p>
+          <p className="text-slate-400 text-sm">SMC Engine with Break-Even & Trailing Stop | FXOpen / IC Markets</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <select
             value={selectedBroker}
             onChange={(e) => setSelectedBroker(e.target.value)}
