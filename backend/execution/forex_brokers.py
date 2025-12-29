@@ -346,6 +346,63 @@ class ICMarketsExecutor:
             logger.error(f"ICMarkets place_order error: {e}")
             return {"success": False, "error": str(e)}
     
+    async def get_quote(self, symbol: str) -> Dict[str, Any]:
+        """Get real-time quote for a symbol"""
+        if not self.access_token:
+            await self._authenticate()
+        
+        path = f"/v2/symbols/{symbol}/quote"
+        
+        try:
+            async with httpx.AsyncClient() as client:
+                response = await client.get(
+                    f"{self.base_url}{path}",
+                    headers=self._get_headers(),
+                    timeout=10.0
+                )
+                response.raise_for_status()
+                data = response.json()
+                return {
+                    "bid": data.get("bid"),
+                    "ask": data.get("ask"),
+                    "timestamp": data.get("timestamp")
+                }
+        except Exception as e:
+            logger.warning(f"ICMarkets get_quote error for {symbol}: {e}")
+            return {}
+    
+    async def get_candles(self, symbol: str, timeframe: str = "H1", count: int = 100) -> List[Dict]:
+        """Get historical candle data"""
+        if not self.access_token:
+            await self._authenticate()
+        
+        path = f"/v2/symbols/{symbol}/history"
+        
+        try:
+            async with httpx.AsyncClient() as client:
+                response = await client.get(
+                    f"{self.base_url}{path}",
+                    headers=self._get_headers(),
+                    params={"timeframe": timeframe, "count": count},
+                    timeout=30.0
+                )
+                response.raise_for_status()
+                data = response.json()
+                bars = data.get("bars", [])
+                return [
+                    {
+                        "open": bar.get("open"),
+                        "high": bar.get("high"),
+                        "low": bar.get("low"),
+                        "close": bar.get("close"),
+                        "volume": bar.get("volume", 0)
+                    }
+                    for bar in bars
+                ]
+        except Exception as e:
+            logger.warning(f"ICMarkets get_candles error for {symbol}: {e}")
+            return []
+    
     async def close_position(self, position_id: str) -> Dict[str, Any]:
         """Close an open position"""
         if not self.access_token:
