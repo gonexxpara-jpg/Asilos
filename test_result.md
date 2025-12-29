@@ -275,13 +275,11 @@ refactoring:
 
 test_plan:
   current_focus:
-    - "Site Settings API"
-    - "Win Rate Statistics API"
-    - "Pool Trading Monthly Profit Targets API"
-    - "Crypto SMC Signals API"
-    - "Crypto Auto-Trader Start API"
-    - "Crypto Auto-Trader Scan API"
-    - "SMC Engine Integration"
+    - "User Settings Page"
+    - "Crypto Trading Page Navigation"
+    - "SMC Signals Display"
+    - "Auto-Trade Toggle"
+    - "Sidebar Navigation"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
