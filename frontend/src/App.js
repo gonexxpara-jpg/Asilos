@@ -3828,6 +3828,25 @@ const ForexTradingPage = ({ store }) => {
             <option value="icmarkets">IC Markets</option>
           </select>
           <button
+            onClick={toggleAutoTrader}
+            disabled={loading || !hasCredentials}
+            className={`px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 ${
+              autoTradeEnabled 
+                ? "bg-green-600 hover:bg-green-700 text-white animate-pulse" 
+                : "bg-slate-700 hover:bg-slate-600 text-slate-300"
+            }`}
+          >
+            {autoTradeEnabled ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+            {autoTradeEnabled ? "Auto ON" : "Auto OFF"}
+          </button>
+          <button
+            onClick={() => setShowSettingsModal(true)}
+            className="p-2 bg-slate-700 hover:bg-slate-600 text-white rounded-lg"
+            title="Money Management Settings"
+          >
+            <Settings className="w-5 h-5" />
+          </button>
+          <button
             onClick={() => setShowCredentialsModal(true)}
             className={`px-3 py-2 text-sm rounded-lg ${
               hasCredentials 
@@ -3839,6 +3858,35 @@ const ForexTradingPage = ({ store }) => {
           </button>
         </div>
       </div>
+
+      {/* Auto-Trader Status Banner */}
+      {autoTradeEnabled && (
+        <div className="bg-green-500/10 border border-green-500/30 rounded-xl p-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-3 h-3 bg-green-500 rounded-full animate-pulse" />
+              <div>
+                <p className="text-green-400 font-medium">Forex Auto-Trader Active</p>
+                <p className="text-slate-400 text-xs">
+                  Risk: {autoSettings.risk_per_trade}% | Max Positions: {autoSettings.max_positions} | 
+                  Break-Even: {autoSettings.breakeven_rr}R | Trailing: {autoSettings.trailing_activation}R
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-4">
+              <div className="text-right">
+                <p className="text-white font-medium">{autoTraderStatus?.trades_executed || 0} trades</p>
+                <p className="text-slate-400 text-xs">
+                  {autoTraderStatus?.last_scan ? new Date(autoTraderStatus.last_scan).toLocaleTimeString() : "—"}
+                </p>
+              </div>
+              <button onClick={managePositions} className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white text-sm rounded-lg">
+                Manage
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Bot Access Warning */}
       {botAccess && !botAccess.has_access && (
