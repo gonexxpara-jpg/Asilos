@@ -999,26 +999,72 @@ class ForexAutoTrader:
             current = close
         
         return candles
-            high = open_price * (1 + random.uniform(0, 0.001))
-            low = open_price * (1 - random.uniform(0, 0.001))
-            close = low + (high - low) * random.random()
-            
-            candles.append({
-                "open": open_price,
-                "high": high,
-                "low": low,
-                "close": close,
-                "volume": random.uniform(1000, 10000)
-            })
-            
-            base = close
-        
-        return candles
     
     async def _get_current_price(self, symbol: str) -> float:
-        """Get current price for a symbol."""
+        """Get current price for a symbol from broker or market data."""
+        # Try broker API first
+        try:
+            executor = await self._get_broker_executor()
+            if executor:
+                # Get real-time quote from broker
+                quote = await executor.get_quote(symbol)
+                if quote and quote.get("bid"):
+                    return (quote["bid"] + quote.get("ask", quote["bid"])) / 2
+        except Exception as e:
+            logger.warning(f"Failed to get broker quote for {symbol}: {e}")
+        
+        # Fallback to candle data
         candles = await self._fetch_candles(symbol, count=1)
         return candles[-1]["close"] if candles else 0
+    
+    async def execute_real_trade(self, signal: Dict, lot_size: float) -> Dict:
+        """Execute a real trade through the broker API."""
+        executor = await self._get_broker_executor()
+        
+        if not executor:
+            return {
+                "success": False,
+                "reason": "No broker credentials configured",
+                "simulated": True
+            }
+        
+        try:
+            # Map symbol to broker format
+            from execution.forex_brokers import map_symbol
+            broker_symbol = map_symbol(signal["symbol"], self.broker)
+            
+            # Execute via broker API
+            result = await executor.place_order(
+                symbol=broker_symbol,
+                side=signal["direction"].lower(),
+                volume=lot_size,
+                order_type="market",
+                stop_loss=signal.get("stop_loss"),
+                take_profit=signal.get("take_profit")
+            )
+            
+            if result.get("success"):
+                logger.info(f"Real trade executed: {signal['direction']} {signal['symbol']} @ {lot_size} lots")
+                return {
+                    "success": True,
+                    "broker_order_id": result.get("orderId"),
+                    "simulated": False,
+                    "broker_response": result
+                }
+            else:
+                return {
+                    "success": False,
+                    "reason": result.get("error", "Broker execution failed"),
+                    "simulated": False
+                }
+                
+        except Exception as e:
+            logger.error(f"Real trade execution failed: {e}")
+            return {
+                "success": False,
+                "reason": str(e),
+                "simulated": False
+            }
     
     def get_status(self) -> Dict:
         """Get auto-trader status."""
