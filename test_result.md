@@ -1,6 +1,162 @@
 # Test Results for Dealpha Trading Platform
 
 backend:
+  - task: "Subscription Tiers API"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ GET /api/subscriptions/tiers working correctly. Returns all 4 subscription tiers (free: $0, basic: $49, pro: $99, vip: $299) with correct pricing structure and feature details."
+
+  - task: "My Subscription API"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ GET /api/subscriptions/my working correctly. Returns current user's subscription info including tier, tier_info, and has_bot_access fields. Properly handles authenticated requests."
+
+  - task: "Subscription Subscribe API"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ POST /api/subscriptions/subscribe working correctly. Successfully creates subscription with tier=basic, price=$49, status=active. Handles billing cycles and transaction hashes properly."
+
+  - task: "Subscription Check Access API"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ GET /api/subscriptions/check-access working correctly. Returns has_access=true for users with active subscriptions, includes tier and reason fields for access control."
+
+  - task: "Supported Brokers API"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ GET /api/brokers/supported working correctly. Returns all expected brokers (fxopen, icmarkets, binance, bybit) with proper structure including id, name, type, and requires fields."
+
+  - task: "Broker Credentials Save API"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ POST /api/brokers/credentials working correctly. Successfully saves broker credentials with proper authentication and validation. Returns success=true with confirmation message."
+
+  - task: "Broker Credentials Get API"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ GET /api/brokers/credentials working correctly. Returns user's broker credentials with proper masking of sensitive data (api_key and api_secret masked with asterisks)."
+
+  - task: "Forex Pairs API"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ GET /api/forex/pairs working correctly. Returns 19 supported forex pairs including all major pairs (EURUSD, GBPUSD, USDJPY, XAUUSD)."
+
+  - task: "Forex Trades API"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ GET /api/forex/trades/{user_id} working correctly. Returns user's forex trade history with proper authentication and access control."
+
+  - task: "Admin Subscriptions API"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ GET /api/admin/subscriptions working correctly. Returns all subscriptions with user details for admin management. Requires admin authentication."
+
+  - task: "Admin Subscription Payments API"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ GET /api/admin/subscription-payments working correctly. Returns all subscription payments with total count for admin oversight."
+
+  - task: "Admin Commission Stats API"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ GET /api/admin/commission-stats working correctly. Returns commission statistics including subscription_revenue, commission_paid, subscription_commission_paid, pool_commission_paid, and total_commission_paid fields."
+
+  - task: "Pool Investment Commission System"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ POST /api/pool/invest commission calculation working correctly. Properly validates business logic for insufficient balance scenarios and handles referral commission calculations in background."
+
   - task: "Pool Trading Monthly Profit Targets API"
     implemented: true
     working: true
