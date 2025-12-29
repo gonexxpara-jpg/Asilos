@@ -709,7 +709,7 @@ class ForexAutoTrader:
         }
     
     async def execute_signal(self, signal_id: str, balance: float = 10000) -> Dict:
-        """Execute a specific signal.
+        """Execute a specific signal via broker API.
         
         Args:
             signal_id: Signal ID to execute
@@ -737,13 +737,25 @@ class ForexAutoTrader:
         if not can_trade["allowed"]:
             return {"success": False, "reason": can_trade["reason"]}
         
-        # Calculate position size
+        # Calculate position size based on risk management
         lot_size = self.money_manager.calculate_lot_size(
             balance=balance,
             entry_price=signal["entry"],
             stop_loss=signal["stop_loss"],
             symbol=signal["symbol"]
         )
+        
+        # Check if user has broker credentials
+        credentials = None
+        is_testnet = True
+        if self.db:
+            credentials = await self.db.broker_credentials.find_one({
+                "user_id": self.user_id,
+                "broker": self.broker,
+                "active": True
+            })
+            if credentials:
+                is_testnet = credentials.get("testnet", True)
         
         # Create trade record
         trade = {
@@ -762,7 +774,8 @@ class ForexAutoTrader:
             "risk_reward": signal["risk_reward"],
             "ai_score": signal["ai_score"],
             "confirmation": signal["confirmation"],
-            "status": "pending",  # Will be 'open' after broker execution
+            "status": "pending",
+            "testnet": is_testnet,  # Important for withdrawal calculation
             "breakeven_activated": False,
             "trailing_activated": False,
             "partial_closed": False,
@@ -770,10 +783,35 @@ class ForexAutoTrader:
             "created_at": datetime.now(timezone.utc).isoformat()
         }
         
-        # In production: Execute via broker API
-        # For now: Simulate execution
-        trade["status"] = "open"
-        trade["broker_order_id"] = f"SIM_{uuid.uuid4().hex[:8].upper()}"
+        # Execute trade via broker API
+        if credentials:
+            execution_result = await self.execute_real_trade(signal, lot_size)
+            
+            if execution_result.get("success"):
+                trade["status"] = "open"
+                trade["broker_order_id"] = execution_result.get("broker_order_id")
+                trade["execution_type"] = "LIVE" if not is_testnet else "DEMO"
+                logger.info(f"Trade executed via {self.broker}: {trade['direction']} {trade['symbol']} ({trade['execution_type']})")
+            else:
+                trade["status"] = "failed"
+                trade["failure_reason"] = execution_result.get("reason")
+                
+                # Still save failed trade for records
+                if self.db:
+                    await self.db.forex_trades.insert_one(trade)
+                
+                return {
+                    "success": False,
+                    "reason": execution_result.get("reason"),
+                    "trade": trade
+                }
+        else:
+            # No credentials - cannot execute
+            return {
+                "success": False,
+                "reason": f"No {self.broker.upper()} API credentials configured. Please add your API keys first.",
+                "trade": None
+            }
         
         # Track position
         self.money_manager.open_positions.append(trade)
