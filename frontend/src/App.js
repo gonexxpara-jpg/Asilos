@@ -3282,7 +3282,7 @@ function App() {
       case "mt5settings":
         return <MT5SettingsPage store={store} />;
       case "settings":
-        return <SettingsPage store={store} />;
+        return <UserSettingsPage store={store} />;
       // Admin pages
       case "admin-dashboard":
         return <AdminDashboardPage store={store} />;
