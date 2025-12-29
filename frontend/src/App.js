@@ -5844,6 +5844,218 @@ const AdminRankingsPage = ({ store }) => {
   );
 };
 
+// Admin Subscriptions Page
+const AdminSubscriptionsPage = ({ store }) => {
+  const [subscriptions, setSubscriptions] = useState([]);
+  const [payments, setPayments] = useState([]);
+  const [commissionStats, setCommissionStats] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState("subscriptions");
+  const [statusFilter, setStatusFilter] = useState("");
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [subsRes, paymentsRes, statsRes] = await Promise.all([
+        api.adminGetSubscriptions(statusFilter || undefined),
+        api.adminGetSubscriptionPayments(statusFilter || undefined),
+        api.adminGetCommissionStats()
+      ]);
+      setSubscriptions(subsRes.data.subscriptions || []);
+      setPayments(paymentsRes.data.payments || []);
+      setCommissionStats(statsRes.data);
+    } catch (error) {
+      console.error("Error loading subscription data:", error);
+    }
+    setLoading(false);
+  }, [statusFilter]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const confirmPayment = async (paymentId) => {
+    const txHash = prompt("Enter transaction hash:");
+    if (!txHash) return;
+    
+    try {
+      await api.adminConfirmSubscriptionPayment(paymentId, txHash);
+      alert("Payment confirmed!");
+      loadData();
+    } catch (error) {
+      alert("Error: " + (error.response?.data?.detail || error.message));
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <div className="p-3 bg-gradient-to-br from-purple-500 to-pink-600 rounded-xl">
+            <Crown className="w-6 h-6 text-white" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold text-white">Subscription Management</h1>
+            <p className="text-slate-400">Manage user subscriptions and payments</p>
+          </div>
+        </div>
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          className="bg-slate-700 text-white px-3 py-2 rounded-lg"
+        >
+          <option value="">All Status</option>
+          <option value="active">Active</option>
+          <option value="pending">Pending</option>
+          <option value="expired">Expired</option>
+        </select>
+      </div>
+
+      {/* Commission Stats */}
+      {commissionStats && (
+        <div className="grid md:grid-cols-4 gap-4">
+          <div className="bg-slate-800 rounded-xl p-4 border border-slate-700">
+            <p className="text-slate-400 text-sm">Subscription Revenue</p>
+            <p className="text-2xl font-bold text-green-400">${commissionStats.subscription_revenue}</p>
+          </div>
+          <div className="bg-slate-800 rounded-xl p-4 border border-slate-700">
+            <p className="text-slate-400 text-sm">Sub. Commission Paid</p>
+            <p className="text-2xl font-bold text-blue-400">${commissionStats.subscription_commission_paid}</p>
+          </div>
+          <div className="bg-slate-800 rounded-xl p-4 border border-slate-700">
+            <p className="text-slate-400 text-sm">Pool Commission Paid</p>
+            <p className="text-2xl font-bold text-purple-400">${commissionStats.pool_commission_paid}</p>
+          </div>
+          <div className="bg-slate-800 rounded-xl p-4 border border-slate-700">
+            <p className="text-slate-400 text-sm">Total Commission</p>
+            <p className="text-2xl font-bold text-yellow-400">${commissionStats.total_commission_paid}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Tabs */}
+      <div className="flex gap-2 border-b border-slate-700 pb-2">
+        <button
+          onClick={() => setActiveTab("subscriptions")}
+          className={`px-4 py-2 rounded-t-lg ${activeTab === "subscriptions" ? "bg-slate-800 text-white" : "text-slate-400"}`}
+        >
+          Subscriptions ({subscriptions.length})
+        </button>
+        <button
+          onClick={() => setActiveTab("payments")}
+          className={`px-4 py-2 rounded-t-lg ${activeTab === "payments" ? "bg-slate-800 text-white" : "text-slate-400"}`}
+        >
+          Payments ({payments.length})
+        </button>
+      </div>
+
+      {loading ? (
+        <div className="flex justify-center py-12">
+          <RefreshCw className="w-8 h-8 text-blue-400 animate-spin" />
+        </div>
+      ) : activeTab === "subscriptions" ? (
+        <div className="bg-slate-800 rounded-xl border border-slate-700 overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-700">
+                <tr>
+                  <th className="text-left p-4 text-slate-300">User</th>
+                  <th className="text-left p-4 text-slate-300">Tier</th>
+                  <th className="text-left p-4 text-slate-300">Status</th>
+                  <th className="text-left p-4 text-slate-300">Price Paid</th>
+                  <th className="text-left p-4 text-slate-300">Expires</th>
+                  <th className="text-left p-4 text-slate-300">Trades Today</th>
+                </tr>
+              </thead>
+              <tbody>
+                {subscriptions.map((sub) => (
+                  <tr key={sub.id} className="border-t border-slate-700 hover:bg-slate-700/50">
+                    <td className="p-4">
+                      <p className="text-white">{sub.user?.username || "Unknown"}</p>
+                      <p className="text-slate-400 text-xs">{sub.user?.email}</p>
+                    </td>
+                    <td className="p-4">
+                      <span className={`px-2 py-1 rounded text-xs font-medium ${
+                        sub.tier === "vip" ? "bg-yellow-500/20 text-yellow-400" :
+                        sub.tier === "pro" ? "bg-purple-500/20 text-purple-400" :
+                        sub.tier === "basic" ? "bg-blue-500/20 text-blue-400" :
+                        "bg-slate-500/20 text-slate-400"
+                      }`}>
+                        {sub.tier?.toUpperCase()}
+                      </span>
+                    </td>
+                    <td className="p-4">
+                      <span className={`px-2 py-1 rounded text-xs ${
+                        sub.status === "active" ? "bg-green-500/20 text-green-400" :
+                        sub.status === "pending" ? "bg-yellow-500/20 text-yellow-400" :
+                        "bg-red-500/20 text-red-400"
+                      }`}>
+                        {sub.status}
+                      </span>
+                    </td>
+                    <td className="p-4 text-white">${sub.price_paid}</td>
+                    <td className="p-4 text-slate-400">{sub.expires_at ? new Date(sub.expires_at).toLocaleDateString() : "—"}</td>
+                    <td className="p-4 text-white">{sub.trades_today || 0}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        <div className="bg-slate-800 rounded-xl border border-slate-700 overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-700">
+                <tr>
+                  <th className="text-left p-4 text-slate-300">User</th>
+                  <th className="text-left p-4 text-slate-300">Tier</th>
+                  <th className="text-left p-4 text-slate-300">Amount</th>
+                  <th className="text-left p-4 text-slate-300">Status</th>
+                  <th className="text-left p-4 text-slate-300">TX Hash</th>
+                  <th className="text-left p-4 text-slate-300">Commission</th>
+                  <th className="text-left p-4 text-slate-300">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {payments.map((payment) => (
+                  <tr key={payment.id} className="border-t border-slate-700 hover:bg-slate-700/50">
+                    <td className="p-4 text-white">{payment.user_id?.slice(0, 8)}...</td>
+                    <td className="p-4">
+                      <span className="px-2 py-1 bg-blue-500/20 text-blue-400 rounded text-xs">{payment.tier}</span>
+                    </td>
+                    <td className="p-4 text-white">${payment.amount} {payment.currency}</td>
+                    <td className="p-4">
+                      <span className={`px-2 py-1 rounded text-xs ${
+                        payment.status === "confirmed" ? "bg-green-500/20 text-green-400" :
+                        "bg-yellow-500/20 text-yellow-400"
+                      }`}>
+                        {payment.status}
+                      </span>
+                    </td>
+                    <td className="p-4 text-slate-400 font-mono text-xs">{payment.tx_hash?.slice(0, 16) || "—"}...</td>
+                    <td className="p-4 text-green-400">${payment.commission_paid || 0}</td>
+                    <td className="p-4">
+                      {payment.status === "pending" && (
+                        <button
+                          onClick={() => confirmPayment(payment.id)}
+                          className="px-3 py-1 bg-green-600 hover:bg-green-700 text-white rounded text-xs"
+                        >
+                          Confirm
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
 // Admin Downloads Page
 const AdminDownloadsPage = ({ store }) => {
   const [downloads, setDownloads] = useState([]);
