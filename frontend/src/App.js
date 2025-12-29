@@ -205,6 +205,9 @@ const api = {
   checkBotAccess: () => axios.get(`${API}/subscriptions/check-access`),
   getSubscriptionHistory: () => axios.get(`${API}/subscriptions/history`),
   
+  // Withdrawal APIs
+  getRealWithdrawableBalance: () => axios.get(`${API}/withdrawals/real-balance`),
+  
   // Broker APIs
   getSupportedBrokers: () => axios.get(`${API}/brokers/supported`),
   saveBrokerCredentials: (broker, apiKey, apiSecret, accountId, server, testnet) =>
