@@ -222,6 +222,26 @@ const api = {
   getForexAccount: (userId, broker) => axios.get(`${API}/forex/account/${userId}?broker=${broker}`),
   getForexTrades: (userId) => axios.get(`${API}/forex/trades/${userId}`),
   
+  // Forex Auto-Trading APIs
+  startForexAutoTrader: (broker, settings) => {
+    const params = new URLSearchParams({ broker, ...settings });
+    return axios.post(`${API}/forex/auto-trader/start?${params}`);
+  },
+  stopForexAutoTrader: (broker) => axios.post(`${API}/forex/auto-trader/stop?broker=${broker}`),
+  getForexAutoTraderStatus: (broker) => axios.get(`${API}/forex/auto-trader/status?broker=${broker}`),
+  scanForexMarkets: (broker, pairs) => 
+    axios.post(`${API}/forex/auto-trader/scan?broker=${broker}${pairs ? `&pairs=${pairs}` : ""}`),
+  executeForexSignal: (signalId, broker) => 
+    axios.post(`${API}/forex/auto-trader/execute/${signalId}?broker=${broker}`),
+  executeAllForexSignals: (broker) => axios.post(`${API}/forex/auto-trader/execute-all?broker=${broker}`),
+  manageForexPositions: (broker) => axios.post(`${API}/forex/auto-trader/manage-positions?broker=${broker}`),
+  updateForexAutoSettings: (broker, settings) => {
+    const params = new URLSearchParams({ broker, ...settings });
+    return axios.put(`${API}/forex/auto-trader/settings?${params}`);
+  },
+  getForexSignals: (broker) => axios.get(`${API}/forex/auto-trader/signals?broker=${broker}`),
+  getForexMoneyManagement: (broker) => axios.get(`${API}/forex/money-management/status?broker=${broker}`),
+  
   // Admin Subscription APIs
   adminGetSubscriptions: (status) => axios.get(`${API}/admin/subscriptions${status ? `?status=${status}` : ""}`),
   adminGetSubscriptionPayments: (status) => axios.get(`${API}/admin/subscription-payments${status ? `?status=${status}` : ""}`),
