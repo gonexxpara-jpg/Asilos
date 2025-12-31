@@ -3688,11 +3688,58 @@ const ForexTradingPage = ({ store }) => {
       setShowCredentialsModal(false);
       setCredForm({ broker: "fxopen", accountId: "", apiKey: "", apiSecret: "", server: "", testnet: true });
       loadData();
+      // Auto-test connection after saving
+      testBrokerConnection();
     } catch (error) {
       alert("Error: " + (error.response?.data?.detail || error.message));
     }
     setLoading(false);
   };
+
+  // Test broker connection
+  const testBrokerConnection = async () => {
+    setConnectionLoading(true);
+    setBrokerConnection(null);
+    try {
+      const res = await api.testBrokerConnection(selectedBroker);
+      setBrokerConnection(res.data);
+      if (res.data.success) {
+        // Fetch pairs from broker if connection successful
+        fetchBrokerPairs();
+      }
+    } catch (error) {
+      setBrokerConnection({
+        success: false,
+        error: error.response?.data?.detail || error.message
+      });
+    }
+    setConnectionLoading(false);
+  };
+
+  // Fetch trading pairs from broker
+  const fetchBrokerPairs = async () => {
+    try {
+      const res = await api.getBrokerPairs(selectedBroker);
+      setBrokerPairs(res.data.pairs || []);
+      // Update pairs dropdown with broker pairs
+      if (res.data.pairs?.length > 0) {
+        const symbols = res.data.pairs.map(p => typeof p === 'string' ? p : p.symbol);
+        setPairs(symbols);
+      }
+    } catch (error) {
+      console.error("Error fetching broker pairs:", error);
+    }
+  };
+
+  // Test connection when broker changes
+  useEffect(() => {
+    if (credentials.some(c => c.broker === selectedBroker)) {
+      testBrokerConnection();
+    } else {
+      setBrokerConnection(null);
+      setBrokerPairs([]);
+    }
+  }, [selectedBroker, credentials]);
 
   const executeTrade = async () => {
     if (!botAccess?.has_access) {
