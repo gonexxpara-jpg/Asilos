@@ -3604,6 +3604,11 @@ const ForexTradingPage = ({ store }) => {
     ai_threshold: 70,
     session_filter: true
   });
+  
+  // Broker connection state
+  const [brokerConnection, setBrokerConnection] = useState(null);
+  const [brokerPairs, setBrokerPairs] = useState([]);
+  const [connectionLoading, setConnectionLoading] = useState(false);
 
   // Credential form
   const [credForm, setCredForm] = useState({
