@@ -3961,6 +3961,67 @@ const ForexTradingPage = ({ store }) => {
         </div>
       )}
 
+      {/* Broker Connection Status */}
+      {hasCredentials && (
+        <div className={`rounded-xl p-4 border ${
+          brokerConnection?.success ? 'bg-green-500/10 border-green-500/30' : 
+          brokerConnection?.error ? 'bg-red-500/10 border-red-500/30' : 
+          'bg-slate-800 border-slate-700'
+        }`}>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className={`w-3 h-3 rounded-full ${
+                connectionLoading ? 'bg-yellow-500 animate-pulse' :
+                brokerConnection?.success ? 'bg-green-500' : 
+                brokerConnection?.error ? 'bg-red-500' : 'bg-slate-500'
+              }`} />
+              <div>
+                <span className="text-white font-medium">{selectedBroker.toUpperCase()} Connection</span>
+                {brokerConnection?.success && (
+                  <p className="text-green-400 text-xs">
+                    Connected • {brokerConnection.available_symbols || 0} pairs available
+                    {brokerConnection.testnet && ' • Demo Mode'}
+                  </p>
+                )}
+                {brokerConnection?.error && (
+                  <p className="text-red-400 text-xs">{brokerConnection.error}</p>
+                )}
+                {!brokerConnection && !connectionLoading && (
+                  <p className="text-slate-400 text-xs">Click to test connection</p>
+                )}
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              {brokerConnection?.success && brokerConnection.balance && (
+                <div className="text-right mr-4">
+                  <p className="text-white font-bold">${brokerConnection.balance?.toFixed(2)}</p>
+                  <p className="text-slate-400 text-xs">Balance</p>
+                </div>
+              )}
+              <button
+                onClick={testBrokerConnection}
+                disabled={connectionLoading}
+                className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-600 text-white text-sm rounded-lg flex items-center gap-2"
+                data-testid="test-broker-connection-btn"
+              >
+                <RefreshCw className={`w-4 h-4 ${connectionLoading ? 'animate-spin' : ''}`} />
+                {connectionLoading ? 'Testing...' : 'Test'}
+              </button>
+            </div>
+          </div>
+          {brokerConnection?.symbols_sample?.length > 0 && (
+            <div className="mt-3 pt-3 border-t border-slate-700/50">
+              <p className="text-slate-400 text-xs mb-2">Sample pairs from broker:</p>
+              <div className="flex flex-wrap gap-1">
+                {brokerConnection.symbols_sample.map((symbol, idx) => (
+                  <span key={idx} className="px-2 py-0.5 bg-slate-700 text-slate-300 text-xs rounded">{symbol}</span>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Account Info */}
       {account && (
         <div className="bg-slate-800 rounded-xl p-4 border border-slate-700">
