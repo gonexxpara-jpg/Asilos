@@ -4454,6 +4454,144 @@ async def get_forex_trades(user_id: str, user: dict = Depends(require_user)):
 # ============ FOREX AUTO-TRADING ENDPOINTS ============
 
 from execution.forex_auto_trader import ForexAutoTrader, get_forex_auto_trader, ALL_FOREX_PAIRS
+from execution.forex_brokers import BrokerFactory
+
+@api_router.post("/forex/broker/test-connection")
+async def test_broker_connection(broker: str = "fxopen", user: dict = Depends(require_user)):
+    """Test broker API connection and fetch available pairs"""
+    credentials = await db.broker_credentials.find_one({
+        "user_id": user["id"],
+        "broker": broker,
+        "active": True
+    })
+    
+    if not credentials:
+        raise HTTPException(400, f"No {broker.upper()} API credentials configured")
+    
+    try:
+        executor = BrokerFactory.create_executor(
+            broker=broker,
+            account_id=credentials.get("account_id", ""),
+            api_key=credentials["api_key"],
+            api_secret=credentials["api_secret"],
+            server=credentials.get("server"),
+            testnet=credentials.get("testnet", True)
+        )
+        
+        # Test connection
+        connection_result = await executor.test_connection()
+        
+        return {
+            "success": connection_result.get("connected", False),
+            "broker": broker,
+            **connection_result
+        }
+    except Exception as e:
+        return {
+            "success": False,
+            "broker": broker,
+            "error": str(e)
+        }
+
+@api_router.get("/forex/broker/pairs")
+async def get_broker_pairs(broker: str = "fxopen", user: dict = Depends(require_user)):
+    """Get tradeable pairs from connected broker"""
+    credentials = await db.broker_credentials.find_one({
+        "user_id": user["id"],
+        "broker": broker,
+        "active": True
+    })
+    
+    if not credentials:
+        # Return default pairs if no credentials
+        return {
+            "pairs": ALL_FOREX_PAIRS,
+            "source": "default",
+            "message": f"No {broker.upper()} credentials. Using default pairs."
+        }
+    
+    try:
+        executor = BrokerFactory.create_executor(
+            broker=broker,
+            account_id=credentials.get("account_id", ""),
+            api_key=credentials["api_key"],
+            api_secret=credentials["api_secret"],
+            server=credentials.get("server"),
+            testnet=credentials.get("testnet", True)
+        )
+        
+        # Try to get pairs from broker
+        pairs = await executor.get_tradeable_pairs()
+        
+        if pairs:
+            return {
+                "pairs": pairs,
+                "source": "broker",
+                "broker": broker,
+                "testnet": credentials.get("testnet", True),
+                "count": len(pairs)
+            }
+        
+        # Fallback to symbol list
+        symbols = await executor.get_symbols()
+        if symbols:
+            return {
+                "pairs": [{"symbol": s, "tradeable": True} for s in symbols],
+                "source": "broker",
+                "broker": broker,
+                "count": len(symbols)
+            }
+        
+        # Final fallback
+        return {
+            "pairs": [{"symbol": s, "tradeable": True} for s in ALL_FOREX_PAIRS],
+            "source": "default",
+            "message": "Could not fetch from broker. Using defaults."
+        }
+        
+    except Exception as e:
+        return {
+            "pairs": [{"symbol": s, "tradeable": True} for s in ALL_FOREX_PAIRS],
+            "source": "default",
+            "error": str(e),
+            "message": "Broker connection failed. Using default pairs."
+        }
+
+@api_router.get("/forex/broker/account")
+async def get_broker_account_details(broker: str = "fxopen", user: dict = Depends(require_user)):
+    """Get detailed broker account information"""
+    credentials = await db.broker_credentials.find_one({
+        "user_id": user["id"],
+        "broker": broker,
+        "active": True
+    })
+    
+    if not credentials:
+        raise HTTPException(400, f"No {broker.upper()} credentials configured")
+    
+    try:
+        executor = BrokerFactory.create_executor(
+            broker=broker,
+            account_id=credentials.get("account_id", ""),
+            api_key=credentials["api_key"],
+            api_secret=credentials["api_secret"],
+            server=credentials.get("server"),
+            testnet=credentials.get("testnet", True)
+        )
+        
+        account = await executor.get_account_info()
+        positions = await executor.get_positions()
+        
+        return {
+            "success": True,
+            "broker": broker,
+            "testnet": credentials.get("testnet", True),
+            "account": account,
+            "positions": positions,
+            "positions_count": len(positions)
+        }
+    except Exception as e:
+        raise HTTPException(500, f"Failed to get account info: {str(e)}")
 
 @api_router.post("/forex/auto-trader/start")
 async def start_forex_auto_trader(
