@@ -62,6 +62,7 @@ import {
 
 // Import modularized page components
 import { CryptoTradingPage } from "./pages/CryptoTradingPage";
+import { ForexTradingPage } from "./pages/ForexTradingPage";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
