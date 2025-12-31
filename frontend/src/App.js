@@ -225,6 +225,11 @@ const api = {
   getForexAccount: (userId, broker) => axios.get(`${API}/forex/account/${userId}?broker=${broker}`),
   getForexTrades: (userId) => axios.get(`${API}/forex/trades/${userId}`),
   
+  // Broker Connection APIs
+  testBrokerConnection: (broker) => axios.post(`${API}/forex/broker/test-connection?broker=${broker}`),
+  getBrokerPairs: (broker) => axios.get(`${API}/forex/broker/pairs?broker=${broker}`),
+  getBrokerAccountDetails: (broker) => axios.get(`${API}/forex/broker/account?broker=${broker}`),
+  
   // Forex Auto-Trading APIs
   startForexAutoTrader: (broker, settings) => {
     const params = new URLSearchParams({ broker, ...settings });
