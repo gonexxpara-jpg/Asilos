@@ -197,7 +197,7 @@ class FXOpenExecutor:
             return {"success": False, "error": str(e)}
     
     async def get_symbols(self) -> List[str]:
-        """Get available trading symbols"""
+        """Get available trading symbols from FXOpen"""
         path = "/symbols"
         
         try:
@@ -208,9 +208,82 @@ class FXOpenExecutor:
                     timeout=30.0
                 )
                 response.raise_for_status()
-                return [s["symbol"] for s in response.json().get("symbols", [])]
+                symbols = [s["symbol"] for s in response.json().get("symbols", [])]
+                logger.info(f"FXOpen: Fetched {len(symbols)} symbols")
+                return symbols
         except Exception as e:
             logger.error(f"FXOpen get_symbols error: {e}")
+            # Return default tradeable pairs if API fails
+            return [
+                "EURUSD", "GBPUSD", "USDJPY", "USDCHF", "AUDUSD", "USDCAD", "NZDUSD",
+                "EURGBP", "EURJPY", "GBPJPY", "AUDJPY", "EURAUD", "EURCHF",
+                "XAUUSD", "XAGUSD"
+            ]
+    
+    async def test_connection(self) -> Dict[str, Any]:
+        """Test broker connection and return account info"""
+        try:
+            account = await self.get_account_info()
+            symbols = await self.get_symbols()
+            
+            if account.get("error"):
+                return {
+                    "connected": False,
+                    "error": account.get("error"),
+                    "broker": "fxopen",
+                    "testnet": self.testnet
+                }
+            
+            return {
+                "connected": True,
+                "broker": "fxopen",
+                "testnet": self.testnet,
+                "account_id": self.account_id,
+                "balance": account.get("balance"),
+                "equity": account.get("equity"),
+                "margin_free": account.get("marginFree"),
+                "available_symbols": len(symbols),
+                "symbols_sample": symbols[:10] if symbols else []
+            }
+        except Exception as e:
+            return {
+                "connected": False,
+                "error": str(e),
+                "broker": "fxopen",
+                "testnet": self.testnet
+            }
+    
+    async def get_tradeable_pairs(self) -> List[Dict[str, Any]]:
+        """Get list of tradeable pairs with details"""
+        path = "/symbols"
+        
+        try:
+            async with httpx.AsyncClient() as client:
+                response = await client.get(
+                    f"{self.base_url}{path}",
+                    headers=self._get_headers("GET", path),
+                    timeout=30.0
+                )
+                response.raise_for_status()
+                data = response.json()
+                
+                pairs = []
+                for s in data.get("symbols", []):
+                    pairs.append({
+                        "symbol": s.get("symbol"),
+                        "description": s.get("description", ""),
+                        "digits": s.get("digits", 5),
+                        "contract_size": s.get("contractSize", 100000),
+                        "min_volume": s.get("minVolume", 0.01),
+                        "max_volume": s.get("maxVolume", 100),
+                        "volume_step": s.get("volumeStep", 0.01),
+                        "tradeable": True
+                    })
+                
+                logger.info(f"FXOpen: Found {len(pairs)} tradeable pairs")
+                return pairs
+        except Exception as e:
+            logger.error(f"FXOpen get_tradeable_pairs error: {e}")
             return []
 
 
