@@ -667,28 +667,69 @@ class ForexAutoTrader:
         logger.info(f"Forex auto-trader stopped for user {self.user_id}")
         return {"success": True, "message": "Auto-trader stopped"}
     
+    async def get_broker_pairs(self) -> List[str]:
+        """Fetch tradeable pairs from connected broker."""
+        executor = await self._get_broker_executor()
+        
+        if executor:
+            try:
+                # Get symbols from broker
+                symbols = await executor.get_symbols()
+                if symbols:
+                    # Filter to forex pairs (exclude weird symbols)
+                    forex_symbols = [
+                        s for s in symbols 
+                        if any(pair in s for pair in ["USD", "EUR", "GBP", "JPY", "AUD", "NZD", "CHF", "CAD", "XAU", "XAG"])
+                    ]
+                    if forex_symbols:
+                        logger.info(f"Fetched {len(forex_symbols)} pairs from {self.broker}")
+                        return forex_symbols[:30]  # Limit to top 30 pairs
+            except Exception as e:
+                logger.warning(f"Failed to fetch pairs from broker: {e}")
+        
+        # Fallback to default pairs
+        return ALL_FOREX_PAIRS
+    
     async def scan_markets(self, pairs: List[str] = None) -> Dict:
-        """Scan forex markets for trading signals.
+        """Scan forex markets for trading signals using broker-provided pairs.
         
         Args:
-            pairs: List of pairs to scan (default: all pairs)
+            pairs: List of pairs to scan (optional, will fetch from broker if None)
             
         Returns:
             Dict with signals found
         """
-        pairs = pairs or ALL_FOREX_PAIRS
+        # If no pairs provided, try to fetch from broker
+        if not pairs:
+            pairs = await self.get_broker_pairs()
+        
         self.signals = []
         valid_signals = 0
+        broker_connected = False
+        
+        # Check if broker is connected
+        executor = await self._get_broker_executor()
+        if executor:
+            try:
+                test_result = await executor.test_connection()
+                broker_connected = test_result.get("connected", False)
+            except:
+                pass
         
         for pair in pairs:
             try:
-                # Get market data (in production, fetch from broker)
+                # Get market data from broker or fallback
                 candles = await self._fetch_candles(pair)
                 current_price = candles[-1]["close"] if candles else 0
                 
-                # Analyze pair
+                # Skip if no valid data
+                if not current_price or current_price <= 0:
+                    continue
+                
+                # Analyze pair with SMC engine
                 signal = self.analyzer.analyze_pair(pair, candles, current_price)
                 signal["broker"] = self.broker
+                signal["broker_connected"] = broker_connected
                 
                 self.signals.append(signal)
                 
@@ -705,7 +746,10 @@ class ForexAutoTrader:
             "total": len(pairs),
             "valid_signals": valid_signals,
             "signals": self.signals,
-            "last_scan": self.last_scan
+            "last_scan": self.last_scan,
+            "broker": self.broker,
+            "broker_connected": broker_connected,
+            "pairs_source": "broker" if executor else "default"
         }
     
     async def execute_signal(self, signal_id: str, balance: float = 10000) -> Dict:
